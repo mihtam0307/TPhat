@@ -1,0 +1,61 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { name = 'JitPack'; url = 'https://jitpack.io' }
+}
+
+// Thư viện Java thuần được đóng gói kèm trong jar của mod (jar-in-jar)
+configurations {
+    bundled {
+        attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME)) }
+    }
+    implementation.extendsFrom(bundled)
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    bundled "com.github.TeamNewPipe:NewPipeExtractor:${project.newpipe_version}"
+    bundled "io.github.jaredmdobson:concentus:1.0.2"
+    bundled "javazoom:jlayer:1.0.1"
+}
+
+// include không kéo phụ thuộc bắc cầu nên thêm từng cái (trừ thứ Minecraft đã có)
+configurations.bundled.resolvedConfiguration.resolvedArtifacts.each {
+    def id = it.moduleVersion.id
+    if (!(id.group in ['com.google.code.gson', 'com.google.code.findbugs'])) {
+        dependencies.add('include', "${id.group}:${id.name}:${id.version}")
+    }
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": inputs.properties.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
+    it.options.encoding = 'UTF-8'
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}

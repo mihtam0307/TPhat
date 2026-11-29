@@ -1,0 +1,303 @@
+package com.tphat.audio;
+
+import com.tphat.audio.fx.AudioFx;
+import com.tphat.config.TPhatConfig;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Phát nhạc: nguồn PCM ({@link PcmSource}: WebM/Opus cho YouTube Music, MP3/Vorbis/WAV/ffmpeg cho nhạc trong máy)
+ * -> {@link AudioSink} (Java Sound trên PC, OpenAL của game trên launcher điện thoại).
+ */
+public final class AudioEngine {
+    public static final AudioEngine I = new AudioEngine();
+
+    public interface Listener {
+        void onTrackChanged(Track t);
+    }
+
+    private final List<Track> queue = new CopyOnWriteArrayList<>();
+    private final Deque<Track> history = new ArrayDeque<>();
+    private volatile Track current;
+    private volatile boolean active;
+    private volatile boolean paused;
+    private volatile long positionMs;
+    private volatile float level;
+    private volatile float volume = 0.7f;
+    private volatile String status = "";
+    private volatile int generation;
+    private volatile int queueVersion;
+    private volatile AudioSink sink;
+    private volatile PcmSource source;
+    private Listener listener;
+    private final Random rnd = new Random();
+
+    private AudioEngine() {}
+
+    // ---------- trạng thái ----------
+    public Track current() { return current; }
+    public boolean isActive() { return active; }
+    public boolean isPaused() { return paused; }
+    public long position() { return positionMs; }
+    public float level() { return level; }
+    public float volume() { return volume; }
+    public String status() { return status; }
+    public int queueVersion() { return queueVersion; }
+    public List<Track> queueSnapshot() { return new ArrayList<>(queue); }
+    public void setListener(Listener l) { this.listener = l; }
+    public void setVolume(float v) { this.volume = Math.max(0f, Math.min(1f, v)); }
+
+    // ---------- điều khiển ----------
+    public synchronized void play(Track t) {
+        play(t, 0);
+    }
+
+    public synchronized void play(Track t, long startMs) {
+        stopInternal();
+        current = t;
+        positionMs = startMs;
+        paused = false;
+        active = true;
+        level = 0;
+        status = "Đang tải...";
+        final int gen = ++generation;
+        if (startMs == 0 && listener != null) listener.onTrackChanged(t);
+        Thread th = new Thread(() -> run(t, startMs, gen), "TPhat-Audio");
+        th.setDaemon(true);
+        th.start();
+    }
+
+    /** Phát list[idx], các bài phía sau vào hàng đợi. */
+    public synchronized void playList(List<Track> list, int idx) {
+        if (idx < 0 || idx >= list.size()) return;
+        if (current != null && !current.equals(list.get(idx))) history.push(current);
+        queue.clear();
+        for (int i = idx + 1; i < list.size(); i++) queue.add(list.get(i));
+        queueVersion++;
+        play(list.get(idx), 0);
+    }
+
+    public synchronized void playFromQueue(int idx) {
+        if (idx < 0 || idx >= queue.size()) return;
+        Track t = queue.get(idx);
+        if (current != null) history.push(current);
+        for (int i = 0; i <= idx; i++) queue.remove(0);
+        queueVersion++;
+        play(t, 0);
+    }
+
+    public void enqueue(Track t) {
+        queue.add(t);
+        queueVersion++;
+        if (current == null) next();
+    }
+
+    public void removeFromQueue(int idx) {
+        if (idx >= 0 && idx < queue.size()) {
+            queue.remove(idx);
+            queueVersion++;
+        }
+    }
+
+    /** Kéo thả sắp xếp hàng đợi. */
+    public void moveInQueue(int from, int to) {
+        synchronized (queue) {
+            if (com.tphat.config.Playlists.moveIn(queue, from, to)) queueVersion++;
+        }
+    }
+
+    /** Trộn ngẫu nhiên hàng đợi. */
+    public void shuffleQueue() {
+        synchronized (queue) {
+            List<Track> l = new ArrayList<>(queue);
+            java.util.Collections.shuffle(l, rnd);
+            queue.clear();
+            queue.addAll(l);
+            queueVersion++;
+        }
+    }
+
+    /** Phát ngay sau bài hiện tại. */
+    public void playNext(Track t) {
+        if (t == null) return;
+        queue.add(0, t);
+        queueVersion++;
+        if (current == null) next();
+    }
+
+    public void clearQueue() {
+        queue.clear();
+        queueVersion++;
+    }
+
+    public synchronized void togglePause() {
+        if (current == null) return;
+        if (!active) { // bài đã hết -> phát lại
+            play(current, 0);
+            return;
+        }
+        paused = !paused;
+    }
+
+    public synchronized void next() {
+        advance(false);
+    }
+
+    /**
+     * Chuyển bài. auto=true khi bài hết tự nhiên.
+     * Lặp 1 bài chỉ áp khi hết tự nhiên; bấm Next vẫn sang bài khác.
+     */
+    private synchronized void advance(boolean auto) {
+        TPhatConfig cfg = TPhatConfig.get();
+        Track cur = current;
+        if (auto && cfg.repeatMode == 2 && cur != null) {
+            play(cur, 0);
+            return;
+        }
+        boolean recycled = false;
+        if (cfg.repeatMode == 1 && cur != null) { // lặp tất cả: đưa bài vừa nghe xuống cuối hàng đợi
+            queue.add(cur);
+            queueVersion++;
+            recycled = true;
+        }
+        if (!queue.isEmpty()) {
+            int i = 0;
+            if (cfg.shuffle && queue.size() > 1) {
+                int bound = recycled ? queue.size() - 1 : queue.size(); // không chọn lại bài vừa nghe
+                i = rnd.nextInt(bound);
+            }
+            Track n = queue.remove(i);
+            queueVersion++;
+            if (cur != null && !n.equals(cur)) history.push(cur);
+            play(n, 0);
+        } else {
+            stopInternal();
+            active = false;
+            paused = false;
+            level = 0;
+            status = "";
+        }
+    }
+
+    public synchronized void prev() {
+        if (current == null) return;
+        if (positionMs > 3000 || history.isEmpty()) {
+            play(current, 0);
+        } else {
+            Track p = history.pop();
+            queue.add(0, current);
+            queueVersion++;
+            play(p, 0);
+        }
+    }
+
+    public synchronized void seek(long ms) {
+        Track t = current;
+        if (t != null) play(t, Math.max(0, ms));
+    }
+
+    // ---------- nội bộ ----------
+    private void stopInternal() {
+        generation++;
+        AudioSink k = sink;
+        PcmSource src = source;
+        sink = null;
+        source = null;
+        if (k != null) k.close();
+        if (src != null) src.close();
+    }
+
+    private void run(Track t, long startMs, int gen) {
+        PcmSource src = null;
+        AudioSink sk = null;
+        try {
+            src = Sources.open(t, startMs);
+            synchronized (this) {
+                if (gen != generation) return;
+                source = src;
+            }
+            final int rate = src.sampleRate();
+            sk = Sinks.open(rate, TPhatConfig.get().audioOutput);
+            synchronized (this) {
+                if (gen != generation) return;
+                sink = sk;
+            }
+
+            byte[] buf = new byte[4096];
+            AudioFx fx = new AudioFx();
+            boolean first = true, sinkPaused = false;
+            float applied = -1;
+            while (gen == generation) {
+                int n = src.read(buf);
+                if (n <= 0) break;
+                if (first) {
+                    status = "";
+                    first = false;
+                }
+                while (paused && gen == generation) {
+                    if (!sinkPaused) {
+                        sk.pause();
+                        sinkPaused = true;
+                    }
+                    Thread.sleep(40);
+                }
+                if (gen != generation) break;
+                if (sinkPaused) {
+                    sk.resume();
+                    sinkPaused = false;
+                }
+                if (applied != volume) {
+                    sk.setGain(volume);
+                    applied = volume;
+                }
+                fx.process(buf, n, rate);
+                measure(buf, n);
+                sk.write(buf, 0, n);
+                positionMs = startMs + sk.playedFrames() * 1000L / rate;
+            }
+            if (gen == generation) {
+                if (first) {
+                    status = t.isLocal() ? "Không đọc được file nhạc" : "Không phát được bài này (kiểm tra mạng hoặc thử bài khác)";
+                    active = false;
+                } else {
+                    final int g = gen;
+                    sk.drain(() -> g != generation);
+                    if (gen == generation) onEnded();
+                }
+            }
+        } catch (InterruptedException ignored) {
+        } catch (Throwable e) { // gồm cả NoClassDefFoundError khi thiếu thư viện trên máy
+            if (gen == generation) {
+                status = "Lỗi phát: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                active = false;
+            }
+        } finally {
+            if (sk != null) sk.close();
+            if (src != null) src.close();
+        }
+    }
+
+    private void onEnded() {
+        Track t = current;
+        if (t != null) positionMs = t.durationMs();
+        level = 0;
+        advance(true);
+    }
+
+    private void measure(byte[] buf, int n) {
+        long sum = 0;
+        int cnt = 0;
+        for (int i = 0; i + 1 < n; i += 8) {
+            int s = (short) ((buf[i + 1] << 8) | (buf[i] & 0xFF));
+            sum += (long) s * s;
+            cnt++;
+        }
+        float rms = cnt == 0 ? 0 : (float) (Math.sqrt(sum / (double) cnt) / 32768.0);
+        level = Math.min(1f, Math.max(rms * 2.4f, level * 0.9f));
+    }
+}

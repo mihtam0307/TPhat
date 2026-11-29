@@ -1,0 +1,598 @@
+package com.tphat.ui;
+
+import com.tphat.audio.LyricTiming;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * 12 kiểu xuất hiện của Lời 3D. Không phụ thuộc Minecraft (test được độc lập).
+ * Mọi thứ là hàm của (vị trí phát, kích thước màn hình) -> tua bài / tạm dừng / đổi góc nhìn đều đúng.
+ *
+ * Kết quả là danh sách "mảnh chữ" (Piece): cả chữ hoặc từng ký tự, có toạ độ GUI, cỡ, góc xoay, độ mờ.
+ * Kiểu 0 (Trời) dùng lại LyricLayout cũ; các kiểu theo từng ký tự (Dải cong, Sóng) cho cảm giác chữ uốn trong không gian.
+ */
+public final class LyricShapes {
+    public static final String[] NAMES_VI = {"Trời", "Rải rác", "Quanh người", "Dải cong", "Nảy", "Vệt chữ",
+            "Phụ đề", "Lao tới", "Sóng", "Mưa chữ", "Xoắn ốc", "Máy chữ"};
+    public static final String[] NAMES_EN = {"Sky", "Scatter", "Orbit", "Ribbon", "Bounce", "Trail",
+            "Caption", "Zoom", "Wave", "Rain", "Spiral", "Typewriter"};
+    public static final int SKY = 0, SCATTER = 1, ORBIT = 2, RIBBON = 3, BOUNCE = 4, TRAIL = 5,
+            CAPTION = 6, ZOOM = 7, WAVE = 8, RAIN = 9, SPIRAL = 10, TYPE = 11;
+    public static final int COUNT = 12;
+
+    /** Đo bề rộng chữ ở cỡ 1 (px GUI). */
+    public interface Metrics {
+        float width(String s);
+    }
+
+    public static final class Piece {
+        public String text;
+        public int word;          // chỉ số chữ trong dòng
+        public float t;           // 0..1 vị trí dọc theo dòng (cho màu chuyển / cầu vồng)
+        public float x, y;        // tâm (toạ độ GUI)
+        public float scale = 1f;
+        public float rot;         // radian
+        public float alpha = 1f;  // 0..1
+        public float depth = 1f;  // hệ số lệch mềm theo xoay đầu
+        public boolean main;      // vẽ sau cùng, quầng sáng đậm hơn
+        public float halfW, halfH;
+    }
+
+    private static final float GH = 9f;
+    private static final float MARGIN = 6f;
+    private static final long FADE_OUT_MS = 450;
+    private static final long TAIL_MS = 350;
+
+    private LyricShapes() {}
+
+    public static String name(int shape, boolean en) {
+        int i = Math.floorMod(shape, COUNT);
+        return en ? NAMES_EN[i] : NAMES_VI[i];
+    }
+
+    public static List<Piece> compute(int shape, LyricTiming.Word[] ws, Metrics m, long pos, long lineEndMs,
+                                      int lineIdx, LyricLayout.Params p, int sw, int sh) {
+        List<Piece> out = new ArrayList<>();
+        if (ws == null || ws.length == 0) return out;
+        int cur = LyricTiming.currentIndex(ws, pos);
+        if (cur < 0) return out;
+        Ctx c = new Ctx(ws, m, pos, lineEndMs, lineIdx, p, sw, sh, cur);
+        switch (Math.floorMod(shape, COUNT)) {
+            case SCATTER -> scatter(c, out);
+            case ORBIT -> orbit(c, out);
+            case RIBBON -> ribbon(c, out);
+            case BOUNCE -> bounce(c, out);
+            case TRAIL -> trail(c, out);
+            case CAPTION -> caption(c, out);
+            case ZOOM -> zoom(c, out);
+            case WAVE -> wave(c, out);
+            case RAIN -> rain(c, out);
+            case SPIRAL -> spiral(c, out);
+            case TYPE -> typewriter(c, out);
+            default -> sky(c, out);
+        }
+        for (Piece pc : out) finish(pc, c);
+        return out;
+    }
+
+    // ------------------------------------------------------------------ chung
+
+    private static final class Ctx {
+        final LyricTiming.Word[] ws;
+        final Metrics m;
+        final long pos, lineEnd;
+        final int line, sw, sh, cur, n;
+        final LyricLayout.Params p;
+        final float cx;
+        final long lineLifeEnd;
+        final float[] ww; // bề rộng từng chữ ở cỡ 1
+
+        Ctx(LyricTiming.Word[] ws, Metrics m, long pos, long lineEnd, int line, LyricLayout.Params p, int sw, int sh, int cur) {
+            this.ws = ws;
+            this.m = m;
+            this.pos = pos;
+            this.lineEnd = lineEnd;
+            this.line = line;
+            this.p = p;
+            this.sw = sw;
+            this.sh = sh;
+            this.cur = cur;
+            this.n = ws.length;
+            this.cx = sw * (0.5f + p.offX);
+            this.lineLifeEnd = Math.max(lineEnd + TAIL_MS, ws[ws.length - 1].startMs() + 600);
+            this.ww = new float[n];
+            for (int i = 0; i < n; i++) ww[i] = Math.max(1f, m.width(ws[i].text()));
+        }
+
+        Random rnd(long salt) {
+            return new Random(line * 1_000_003L + salt);
+        }
+
+        /** Hết đời của chữ i theo "Thời gian hiện". */
+        long lifeEnd(int i) {
+            long le = Math.min(ws[i].startMs() + p.lifeMs, lineEnd + TAIL_MS);
+            return Math.max(le, ws[i].startMs() + 600);
+        }
+
+        float visWord(int i) {
+            return vis(pos - ws[i].startMs(), lifeEnd(i));
+        }
+
+        float visLine(int i) {
+            return vis(pos - ws[i].startMs(), lineLifeEnd);
+        }
+
+        private float vis(long age, long end) {
+            float a = Math.max(0, age);
+            float in = switch (p.appear) {
+                case 1 -> Anim.clamp01(a / 450f);
+                case 2 -> Anim.clamp01(a / 300f);
+                default -> Anim.clamp01(a / 150f);
+            };
+            float out = Anim.clamp01((end - pos) / (float) FADE_OUT_MS);
+            return in * out;
+        }
+
+        float pop(int i) {
+            float a = Math.max(0, pos - ws[i].startMs());
+            return p.appear == 0 ? 0.55f + 0.45f * Anim.easeOutBack(a / 320f) : 1f;
+        }
+
+        float rise(int i) {
+            float a = Math.max(0, pos - ws[i].startMs());
+            return p.appear == 2 ? (1f - Anim.easeOutCubic(a / 500f)) * 14f : 0f;
+        }
+
+        /** Chữ chính đang chuyển sang chữ kế tiếp: 0 -> 1 trong 420ms sau khi bắt đầu chữ hiện tại. */
+        float step() {
+            return Anim.easeOutCubic((pos - ws[cur].startMs()) / 420f);
+        }
+
+        Piece word(int i, float x, float y, float scale, float alpha) {
+            Piece pc = new Piece();
+            pc.text = ws[i].text();
+            pc.word = i;
+            pc.t = n <= 1 ? 0f : i / (float) (n - 1);
+            pc.x = x;
+            pc.y = y;
+            pc.scale = scale;
+            pc.alpha = alpha;
+            pc.main = i == cur;
+            return pc;
+        }
+    }
+
+    /** Hoàn thiện: lệch mềm theo xoay đầu, kẹp trong khung hình. */
+    private static void finish(Piece pc, Ctx c) {
+        float tw = Math.max(1f, c.m.width(pc.text));
+        float maxW = c.sw - 2 * MARGIN;
+        if (tw * pc.scale > maxW) pc.scale = maxW / tw;
+        float cs = Math.abs((float) Math.cos(pc.rot)), sn = Math.abs((float) Math.sin(pc.rot));
+        float hw = tw * pc.scale / 2f, hh = GH * pc.scale / 2f;
+        float bw = hw * cs + hh * sn, bh = hw * sn + hh * cs;
+        // khung bao sau khi xoay phải nằm trọn trong màn hình
+        float fit = Math.min(maxW / Math.max(1f, 2 * bw), (c.sh - 2 * MARGIN) / Math.max(1f, 2 * bh));
+        if (fit < 1f) {
+            pc.scale *= fit;
+            bw *= fit;
+            bh *= fit;
+        }
+        pc.halfW = bw;
+        pc.halfH = bh;
+        pc.x += c.p.swayX * pc.depth;
+        pc.y += c.p.swayY * pc.depth;
+        pc.x = clamp(pc.x, MARGIN + bw, c.sw - MARGIN - bw);
+        pc.y = clamp(pc.y, MARGIN + bh, c.sh - MARGIN - bh);
+    }
+
+    private static float clamp(float v, float lo, float hi) {
+        if (hi < lo) return (lo + hi) / 2f;
+        return v < lo ? lo : Math.min(v, hi);
+    }
+
+    /** Mép trái và bề rộng từng ký tự theo đo thật (không chia đều) để chữ hẹp như i, l không bị hở. */
+    private static float[][] charBox(Metrics m, String t) {
+        int n = t.length();
+        float[] left = new float[n], w = new float[n];
+        float prev = 0;
+        for (int k = 0; k < n; k++) {
+            float end = m.width(t.substring(0, k + 1));
+            left[k] = prev;
+            w[k] = Math.max(0.5f, end - prev);
+            prev = end;
+        }
+        return new float[][]{left, w};
+    }
+
+    // ------------------------------------------------------------------ 0. Trời (bố cục cũ)
+
+    private static void sky(Ctx c, List<Piece> out) {
+        float[] w = c.ww;
+        for (LyricLayout.Item it : LyricLayout.compute(c.ws, w, c.pos, c.lineEnd, c.line, c.p, c.sw, c.sh)) {
+            Piece pc = c.word(it.index, it.x, it.y, it.scale, it.alpha / 255f);
+            pc.main = it.main;
+            pc.depth = it.main ? 1f : 0.9f;
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 1. Rải rác
+
+    private static void scatter(Ctx c, List<Piece> out) {
+        Random r = c.rnd(99);
+        float cy = c.sh * clamp(c.p.posY + 0.14f, 0.2f, 0.62f);
+        float hx = c.sw * 0.34f * c.p.spread, hy = c.sh * 0.24f * c.p.spread;
+        float[][] box = new float[c.cur + 1][4];
+        for (int i = 0; i <= c.cur; i++) {
+            float sc = (1.3f + r.nextFloat() * 1.2f) * c.p.scale * (i == c.cur ? 1.12f : 1f);
+            float w = c.ww[i] * sc, h = GH * sc;
+            float bx = 0, by = 0, best = Float.MAX_VALUE;
+            for (int k = 0; k < 14; k++) {
+                float x = c.cx + (r.nextFloat() * 2f - 1f) * hx;
+                float y = cy + (r.nextFloat() * 2f - 1f) * hy;
+                float ov = 0;
+                for (int j = 0; j < i; j++) ov += overlap(x, y, w, h, box[j]);
+                if (ov < best) {
+                    best = ov;
+                    bx = x;
+                    by = y;
+                    if (ov == 0) break;
+                }
+            }
+            box[i][0] = bx;
+            box[i][1] = by;
+            box[i][2] = w;
+            box[i][3] = h;
+            float rot = (r.nextFloat() - 0.5f) * 0.36f;
+            float depth = 0.8f + r.nextFloat() * 0.45f;
+            float a = c.visWord(i) * (i == c.cur ? 1f : 0.88f);
+            if (a <= 0.02f) continue;
+            Piece pc = c.word(i, bx, by + c.rise(i), sc * c.pop(i), a);
+            pc.rot = rot;
+            pc.depth = depth;
+            out.add(pc);
+        }
+    }
+
+    private static float overlap(float x, float y, float w, float h, float[] b) {
+        float dx = (w + b[2]) / 2f + 4f - Math.abs(x - b[0]);
+        float dy = (h + b[3]) / 2f + 2f - Math.abs(y - b[1]);
+        return dx > 0 && dy > 0 ? dx * dy : 0;
+    }
+
+    // ------------------------------------------------------------------ 2. Quanh người
+
+    private static void orbit(Ctx c, List<Piece> out) {
+        float cy = c.sh * (c.p.posY + 0.12f);
+        float rx = c.sw * 0.30f * c.p.spread, ry = c.sh * 0.10f * c.p.spread;
+        float step = 0.85f, e = c.step();
+        for (int i = 0; i <= c.cur; i++) {
+            float a = (i - c.cur + e - 1f) * step;
+            float z = (float) Math.cos(a);
+            float zz = (z + 1f) / 2f;
+            float al = c.visWord(i) * (0.45f + 0.55f * zz);
+            if (al <= 0.02f) continue;
+            float sc = 2.1f * c.p.scale * (0.6f + 0.4f * zz) * (i == c.cur ? 1.35f : 1f) * c.pop(i);
+            Piece pc = c.word(i, c.cx + (float) Math.sin(a) * rx, cy + z * ry, sc, al);
+            pc.rot = (float) Math.sin(a) * 0.16f;
+            pc.depth = 0.8f + 0.4f * zz;
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 3. Dải cong
+
+    private static void ribbon(Ctx c, List<Piece> out) {
+        float s0 = 2.0f * c.p.scale;
+        float fcur = c.cur - 1f + c.step();
+        if (c.cur == 0) fcur = 0f;
+        float spaceW = Math.max(2f, c.m.width(" "));
+        float[] mul = new float[c.n];
+        float[] left = new float[c.n], wid = new float[c.n];
+        float acc = 0;
+        for (int i = 0; i < c.n; i++) {
+            mul[i] = 1f + 0.2f * Anim.clamp01(1f - Math.abs(i - fcur));
+            left[i] = acc;
+            wid[i] = c.ww[i] * mul[i];
+            acc += wid[i] + spaceW;
+        }
+        int f0 = Math.max(0, Math.min(c.n - 1, (int) Math.floor(fcur)));
+        int f1 = Math.min(c.n - 1, f0 + 1);
+        float fr = Math.max(0f, Math.min(1f, fcur - f0));
+        float focus = Anim.lerp(left[f0] + wid[f0] / 2f, left[f1] + wid[f1] / 2f, fr);
+        float cy = c.sh * (c.p.posY + 0.14f);
+        float half = c.sw * 0.5f - MARGIN;
+        float lineFade = Anim.clamp01((c.lineLifeEnd - c.pos) / (float) FADE_OUT_MS);
+        int total = 0;
+        for (int i = 0; i < c.n; i++) total += c.ws[i].text().length();
+        int g = 0;
+        for (int i = 0; i < c.n; i++) {
+            String t = c.ws[i].text();
+            float[][] cb = charBox(c.m, t);
+            float ratio = wid[i] / Math.max(1f, c.ww[i]);
+            float sung = Anim.clamp01((c.pos - c.ws[i].startMs()) / 200f);
+            if (i > c.cur) sung = 0;
+            for (int k = 0; k < t.length(); k++, g++) {
+                float o = left[i] + (cb[0][k] + cb[1][k] / 2f) * ratio;
+                float s = (o - focus) * s0;
+                float u = s / (c.sw * 0.5f);
+                float persp = 1f + 0.17f * u;
+                float x = c.cx + s * persp;
+                float y = cy + u * c.sh * 0.07f + u * u * c.sh * 0.04f;
+                float slope = (c.sh * (0.07f + 0.08f * u) / (c.sw * 0.5f)) / (1f + 0.34f * u);
+                float edge = Anim.clamp01((0.98f - Math.abs(x - c.cx) / half) / 0.22f);
+                float al = Anim.lerp(0.32f, 1f, sung) * edge * lineFade;
+                if (al <= 0.02f) continue;
+                Piece pc = c.word(i, x, y, s0 * mul[i] * Math.max(0.6f, Math.min(1.6f, 1f + 0.35f * u)), al);
+                pc.text = String.valueOf(t.charAt(k));
+                pc.t = total <= 1 ? 0f : g / (float) (total - 1);
+                pc.rot = (float) Math.atan(slope);
+                pc.depth = 1f;
+                out.add(pc);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ hàng chữ dùng chung
+
+    private static final class Rows {
+        float[] left, cy;  // mép trái và tâm dọc từng chữ, so với tâm khối (0,0)
+        float totalH;
+    }
+
+    private static Rows layout(float[] ww, float scale, float gap, float maxW, float rowH, int maxRows) {
+        int n = ww.length;
+        int[] row = new int[n];
+        float[] rowW = new float[n + 1];
+        int r = 0;
+        float x = 0;
+        for (int i = 0; i < n; i++) {
+            float w = ww[i] * scale;
+            if (x > 0 && x + gap + w > maxW && r < maxRows - 1) {
+                r++;
+                x = 0;
+            }
+            if (x > 0) x += gap;
+            row[i] = r;
+            x += w;
+            rowW[r] = x;
+        }
+        Rows rs = new Rows();
+        rs.left = new float[n];
+        rs.cy = new float[n];
+        float[] cursor = new float[r + 1];
+        for (int i = 0; i < n; i++) {
+            int rr = row[i];
+            if (cursor[rr] > 0) cursor[rr] += gap;
+            rs.left[i] = -rowW[rr] / 2f + cursor[rr];
+            cursor[rr] += ww[i] * scale;
+            rs.cy[i] = (rr - r / 2f) * rowH;
+        }
+        rs.totalH = (r + 1) * rowH;
+        return rs;
+    }
+
+    private static float fitScale(Ctx c, float base, float widthFrac) {
+        float total = 0;
+        for (float w : c.ww) total += w + 3f;
+        float rows = 2f;
+        float fit = c.sw * widthFrac * rows / Math.max(1f, total);
+        return Math.max(0.9f, Math.min(base, Math.max(fit, base * 0.55f)));
+    }
+
+    // ------------------------------------------------------------------ 4. Nảy
+
+    private static void bounce(Ctx c, List<Piece> out) {
+        float s0 = fitScale(c, 2.3f * c.p.scale, 0.86f);
+        float cy = c.sh * (c.p.posY + 0.16f);
+        Rows rs = layout(c.ww, s0, 4f * s0, c.sw * 0.86f, GH * s0 * 1.3f, 3);
+        Random r = c.rnd(41);
+        for (int i = 0; i <= c.cur; i++) {
+            float a = c.visWord(i);
+            float rot = (r.nextFloat() - 0.5f) * 0.12f;
+            if (a <= 0.02f) continue;
+            long age = Math.max(0, c.pos - c.ws[i].startMs());
+            float sc = s0 * (i == c.cur ? 1.18f : 1f);
+            float cxw = c.cx + rs.left[i] + c.ww[i] * s0 / 2f;
+            Piece pc = c.word(i, cxw, cy + rs.cy[i] + bounceY(age / 1000f, c.sh) + c.rise(i), sc * c.pop(i), a);
+            pc.rot = rot;
+            pc.depth = 0.9f + 0.1f * (i % 3);
+            out.add(pc);
+        }
+    }
+
+    private static float bounceY(float t, int sh) {
+        float h = sh * 0.16f;
+        if (t < 0.22f) {
+            float q = t / 0.22f;
+            return -h * (1f - q * q);
+        }
+        float u = t - 0.22f;
+        return -h * 0.22f * (float) Math.exp(-5f * u) * Math.abs((float) Math.sin(u * 14f));
+    }
+
+    // ------------------------------------------------------------------ 5. Vệt chữ
+
+    private static void trail(Ctx c, List<Piece> out) {
+        float cy = c.sh * (c.p.posY + 0.14f);
+        float span = c.sw * 0.80f * c.p.spread;
+        float slot = span / Math.max(1, c.n);
+        float amp = c.sh * 0.10f * c.p.spread;
+        for (int i = 0; i <= c.cur; i++) {
+            float u = (i + 0.5f) / c.n;
+            float ph = u * 6.2832f * 1.25f + c.line;
+            float x = c.cx + (u - 0.5f) * span;
+            float y = cy + (float) Math.sin(ph) * amp;
+            float slope = (float) Math.cos(ph) * amp * 6.2832f * 1.25f / span;
+            float a = c.visWord(i) * (i == c.cur ? 1f : 0.85f);
+            if (a <= 0.02f) continue;
+            float base = (i == c.cur ? 2.0f : 1.35f) * c.p.scale;
+            float fit = 1.9f * slot / c.ww[i];
+            float sc = Math.min(base, Math.max(fit, 0.9f));
+            Piece pc = c.word(i, x, y + c.rise(i), sc * c.pop(i), a);
+            pc.rot = (float) Math.atan(slope) * 0.6f;
+            pc.depth = 0.85f + 0.3f * (i % 2);
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 6. Phụ đề
+
+    private static void caption(Ctx c, List<Piece> out) {
+        float mainSc = 2.6f * c.p.scale;
+        float cy = c.sh * (c.p.posY + 0.10f);
+        float capSc = Math.max(1.0f, Math.min(1.35f * c.p.scale, 1.8f));
+        Rows rs = layout(c.ww, capSc, 3f * capSc, c.sw * 0.8f, GH * capSc * 1.35f, 2);
+        float capTop = cy + GH * mainSc * 0.5f + 8f + GH * capSc;
+        float line = Anim.clamp01((c.lineLifeEnd - c.pos) / (float) FADE_OUT_MS);
+        for (int i = 0; i < c.n; i++) {
+            float sung = c.pos >= c.ws[i].startMs() ? 1f : 0f;
+            float a = Anim.lerp(0.42f, 0.95f, sung) * line;
+            if (a <= 0.02f) continue;
+            Piece pc = c.word(i, c.cx + rs.left[i] + c.ww[i] * capSc / 2f, capTop + rs.cy[i] + rs.totalH / 2f, capSc, a);
+            pc.main = false;
+            pc.depth = 0.9f;
+            out.add(pc);
+        }
+        float a = c.visLine(c.cur);
+        if (a <= 0.02f) return;
+        Piece mp = c.word(c.cur, c.cx, cy + c.rise(c.cur), mainSc * c.pop(c.cur), a);
+        mp.main = true;
+        out.add(mp);
+    }
+
+    // ------------------------------------------------------------------ 7. Lao tới
+
+    private static void zoom(Ctx c, List<Piece> out) {
+        float cy = c.sh * (c.p.posY + 0.14f);
+        float dur = Math.max(c.p.lifeMs * 0.6f, 1400f);
+        for (int i = 0; i <= c.cur; i++) {
+            float u = (c.pos - c.ws[i].startMs()) / dur;
+            if (u < 0 || u > 1f) continue;
+            Random r = c.rnd(7 + i * 31L);
+            float ang = r.nextFloat() * 6.2832f;
+            float grow = (float) Math.pow(u, 2.2);
+            float sc = (0.4f + 3.1f * grow) * c.p.scale;
+            float dist = (float) Math.pow(u, 1.5) * c.sh * 0.35f * c.p.spread;
+            float a = Anim.clamp01(u / 0.12f) * (1f - Anim.clamp01((u - 0.7f) / 0.3f));
+            if (a <= 0.02f) continue;
+            Piece pc = c.word(i, c.cx + (float) Math.cos(ang) * dist * 1.5f, cy + (float) Math.sin(ang) * dist * 0.7f, sc, a);
+            pc.depth = 0.7f + 0.8f * u;
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 8. Sóng
+
+    private static void wave(Ctx c, List<Piece> out) {
+        float s0 = fitScale(c, 2.2f * c.p.scale, 0.88f);
+        float cy = c.sh * (c.p.posY + 0.16f);
+        Rows rs = layout(c.ww, s0, 4f * s0, c.sw * 0.88f, GH * s0 * 1.5f, 3);
+        float tsec = c.pos / 1000f;
+        float line = Anim.clamp01((c.lineLifeEnd - c.pos) / (float) FADE_OUT_MS);
+        float fcur = c.cur - 1f + c.step();
+        if (c.cur == 0) fcur = 0f;
+        int total = 0;
+        for (int i = 0; i < c.n; i++) total += c.ws[i].text().length();
+        int g = 0;
+        for (int i = 0; i < c.n; i++) {
+            String t = c.ws[i].text();
+            float[][] cb = charBox(c.m, t);
+            float near = Anim.clamp01(1f - Math.abs(i - fcur));
+            for (int k = 0; k < t.length(); k++, g++) {
+                if (i > c.cur) continue;
+                float age = (c.pos - c.ws[i].startMs()) / 1000f;
+                float in = Anim.clamp01(age / 0.18f);
+                float a = in * line * (0.78f + 0.22f * near);
+                if (a <= 0.02f) continue;
+                float amp = s0 * (2.2f + 2.0f * near) * Math.min(1f, 0.4f + age * 2f);
+                float x = c.cx + rs.left[i] + (cb[0][k] + cb[1][k] / 2f) * s0;
+                float y = cy + rs.cy[i] + (float) Math.sin(tsec * 6f + g * 0.55f) * amp;
+                Piece pc = c.word(i, x, y, s0 * (1f + 0.22f * near), a);
+                pc.text = String.valueOf(t.charAt(k));
+                pc.t = total <= 1 ? 0f : g / (float) (total - 1);
+                pc.rot = (float) Math.cos(tsec * 6f + g * 0.55f) * 0.12f;
+                pc.depth = 1f;
+                out.add(pc);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 9. Mưa chữ
+
+    private static void rain(Ctx c, List<Piece> out) {
+        float top = c.sh * Math.max(0.04f, c.p.posY - 0.16f);
+        float fall = c.sh * 0.52f * c.p.spread;
+        float dur = Math.max(c.p.lifeMs * 1.2f, 2400f);
+        for (int i = 0; i <= c.cur; i++) {
+            float u = (c.pos - c.ws[i].startMs()) / dur;
+            if (u < 0 || u > 1f) continue;
+            Random r = c.rnd(17 + i * 53L);
+            float sc = (1.2f + r.nextFloat() * 1.0f) * c.p.scale * (i == c.cur ? 1.15f : 1f);
+            float x0 = c.sw * (0.14f + 0.72f * r.nextFloat());
+            float ph = r.nextFloat() * 6.2832f;
+            float a = Anim.clamp01(u / 0.08f) * (1f - Anim.clamp01((u - 0.72f) / 0.28f));
+            if (a <= 0.02f) continue;
+            float e = u * u * 0.4f + u * 0.6f;
+            Piece pc = c.word(i, x0 + (float) Math.sin(u * 6f + ph) * 7f, top + e * fall, sc, a);
+            pc.rot = (float) Math.sin(u * 4f + ph) * 0.12f;
+            pc.depth = 0.8f + 0.4f * r.nextFloat();
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 10. Xoắn ốc
+
+    private static void spiral(Ctx c, List<Piece> out) {
+        float cy = c.sh * (c.p.posY + 0.16f);
+        float r0 = c.sw * 0.075f * c.p.spread;
+        float e = c.step();
+        float base = (c.line % 7) * 0.9f;
+        for (int i = 0; i <= c.cur; i++) {
+            float k = (c.cur - i) - (1f - e);
+            float rad = Math.max(0f, k) * r0;
+            float th = base + k * 0.95f;
+            float sc = Math.max(0.7f, 2.3f - 0.2f * Math.max(0f, k)) * c.p.scale * (i == c.cur ? 1.3f : 1f);
+            float a = c.visWord(i) * Anim.clamp01(1f - Math.max(0f, k - 4f) / 3f);
+            if (a <= 0.02f) continue;
+            Piece pc = c.word(i, c.cx + (float) Math.cos(th) * rad * 1.7f, cy + (float) Math.sin(th) * rad * 0.7f, sc * c.pop(i), a);
+            pc.rot = (float) Math.sin(th) * 0.12f;
+            pc.depth = 1f - Math.min(0.4f, Math.max(0f, k) * 0.08f);
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 11. Máy chữ
+
+    private static void typewriter(Ctx c, List<Piece> out) {
+        float s0 = fitScale(c, 2.2f * c.p.scale, 0.86f);
+        float cy = c.sh * (c.p.posY + 0.16f);
+        Rows rs = layout(c.ww, s0, 4f * s0, c.sw * 0.86f, GH * s0 * 1.35f, 3);
+        float line = Anim.clamp01((c.lineLifeEnd - c.pos) / (float) FADE_OUT_MS);
+        if (line <= 0.02f) return;
+        for (int i = 0; i <= c.cur; i++) {
+            String full = c.ws[i].text();
+            int shown = full.length();
+            if (i == c.cur) {
+                float span = Math.max(150f, (c.ws[i].endMs() - c.ws[i].startMs()) * 0.7f);
+                shown = Math.max(1, Math.min(full.length(), (int) Math.ceil(full.length() * Anim.clamp01((c.pos - c.ws[i].startMs()) / span))));
+            }
+            String t = full.substring(0, shown);
+            float w = Math.max(1f, c.m.width(t)) * s0;
+            Piece pc = c.word(i, c.cx + rs.left[i] + w / 2f, cy + rs.cy[i], s0, line);
+            pc.text = t;
+            pc.main = false;
+            pc.depth = 1f;
+            out.add(pc);
+            if (i == c.cur && (c.pos / 450) % 2 == 0) {
+                Piece cu = c.word(i, c.cx + rs.left[i] + w + 2f * s0, cy + rs.cy[i], s0, line);
+                cu.text = "|";
+                cu.main = true;
+                cu.depth = 1f;
+                out.add(cu);
+            }
+        }
+    }
+}

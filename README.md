@@ -1,0 +1,83 @@
+# TPhat — Liquid Glass Audio (Fabric 1.21.11)
+
+Mod nghe nhạc YouTube trong Minecraft, giao diện kính mờ kiểu iPhone, lời bài hát đồng bộ, Dynamic Island.
+Dựa theo video mẫu "Kayji Studio – Liquid Glass Audio".
+
+## Yêu cầu
+Fabric 1.21.11, Java 21. Chạy trên **PC** và **launcher Java trên điện thoại** (PojavLauncher, Zalith, FCL...).
+
+**YouTube Music tích hợp sẵn**: không cần trình duyệt, yt-dlp hay ffmpeg (NewPipeExtractor + bộ giải mã Opus Java thuần, đóng gói trong jar).
+
+| Nhạc | PC và điện thoại |
+|---|---|
+| YouTube Music (tìm kiếm, V-Pop, TikTok) | cần mạng |
+| Trong máy `.mp3 .ogg(Vorbis) .wav` | phát được, bỏ vào `<thư mục game>/tphat_music` |
+| `.flac .m4a .opus` | tuỳ chọn, cần ffmpeg |
+
+Cạnh file nhạc có thể đặt `cùng_tên.lrc` (lời) và `cùng_tên.jpg/png` (ảnh bìa).
+
+## Âm thanh (tab Âm Thanh)
+Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đổi theo môi trường: Ngoài trời / Trong nhà / Hang động / Dưới nước.
+
+## Build
+```
+gradle wrapper --gradle-version 9.2.0
+./gradlew build
+```
+File mod: `build/libs/tphat-1.5.0.jar` -> bỏ vào thư mục `mods`.
+Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
+
+## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)
+| Phím | Chức năng |
+|---|---|
+| M | Mở TPhat Player |
+| N | Phát / Tạm dừng |
+| ] / [ | Bài tiếp / bài trước |
+
+## Tính năng
+- Cửa sổ Liquid Glass: Trang Chủ (gợi ý + tìm kiếm), Bảng Xếp Hạng, Đang Phát (lời đồng bộ), Hàng Đợi, Yêu Thích, Cài Đặt
+- Tab trên cùng như video: **Pro** (lặp lại, ngẫu nhiên, lệch lời ±0.1/0.5s), **Tự Pha** (tự pha màu kính, bo góc, độ mờ), **Lời 3D**, **Mẫu** (6 mẫu có sẵn + lưu tối đa 6 mẫu riêng, nút Mặc Định), **HUD** (Dynamic Island, Cinematic, Mascot & Pet), **Cập nhật** (xem phiên bản yt-dlp/ffmpeg, cập nhật yt-dlp)
+- Phát nhạc YouTube (yt-dlp → ffmpeg) hoặc nhạc trong máy (stb_vorbis / WAV / ffmpeg) → Java Sound hoặc OpenAL; tua, âm lượng, hàng đợi, yêu thích (lưu file)
+- **Ảnh bìa thật** (thumbnail YouTube, cắt vuông, bo góc) ở thanh phát, màn Đang Phát, Dynamic Island; theme Album Aura lấy màu ảnh bìa
+- Lời đồng bộ từ LRCLIB
+- **Lời 3D**: chữ hiện đúng lúc đang hát (chữ đang hát to ở giữa, chữ đã hát nhỏ dần xung quanh), luôn nằm trong khung hình ở mọi góc nhìn; chỉnh độ cao, lệch ngang, cỡ, độ toả, thời gian hiện, quầng sáng, kiểu hiện (bật lên / mờ dần / bay lên), phông mượt; 5 kiểu màu; nốt nhạc bay
+- **Cinematic Night HUD**: ban đêm (hoặc luôn bật) có viền điện ảnh, tối 2 bên, lời karaoke sáng dần
+- **Mascot & Pet**: mascot (mèo / gấu trúc / cáo) bám dưới Dynamic Island, nhún theo nhạc, ngủ khi dừng; pet (gà con / slime / ong) đi qua lại cạnh thanh đồ
+- **Kính mờ thực tế**: dùng shader blur của game, chỉnh độ mờ 0–10 trong Tự Pha, chỉ áp khi TPhat mở rồi trả lại cài đặt cũ
+- Dynamic Island 5 mẫu (chỉnh cỡ, lệch dọc), 9 theme kính (thêm Tự Pha)
+
+## Giới hạn hiện tại
+- **v1.3.0 chưa build với thư viện/Minecraft thật và chưa chạy trong game.** Phần Java thuần đã test với bộ giả lập cho NewPipe, Concentus, JLayer.
+- "V-Pop" / "TikTok" là kết quả tìm kiếm bài hát trên YouTube Music, không phải bảng xếp hạng chính thức.
+- NewPipeExtractor dùng giấy phép GPL-3.0: phát hành mod kèm nó thì phải theo GPL-3.0.
+- Chưa có: đăng nhập tài khoản, đồng bộ app nhạc Windows, playlist riêng, kéo sắp xếp hàng đợi, giao diện/lời/nhân vật/HUD Studio theo yêu cầu mới, tiếng Anh.
+
+## Cấu trúc
+```
+src/main/java/com/tphat/
+  TPhatClient.java        khởi tạo, phím tắt, HUD
+  audio/  AudioEngine, LyricsService, Catalog, Track, Mp3PcmSource
+  audio/ytm/ YtMusic, HttpDownloader, RangeInputStream, WebmOpusReader, OpusWebmPcmSource
+  audio/fx/  AudioFx, EnvClassifier
+  env/    EnvironmentDetector
+  config/ TPhatConfig (config/tphat.json), Library (config/tphat_library.json)
+  audio/  + LyricTiming, ToolsService (tab Cập nhật), CoverImage (xử lý ảnh bìa)
+  ui/     TPhatScreen, TPhatHud, GlassDraw, GlassTheme, IslandStyle, GlassSlider, Anim,
+          AlbumArt, World3DLyrics, LyricLayout, LyricShapes, LyricColors, LyricFont, Camera3D, CinematicHud, Mascot, GlassBlur
+```
+
+
+## v1.4.0 — API cần xác nhận khi build (chưa kiểm được vì không có Minecraft thật)
+- `SkinFace`: `mc.player.getSkinTextures()` + `PlayerSkinDrawer.draw(ctx, skin, x, y, size)` (gói nhân vật "Skin của bạn")
+- `HudStudioScreen`, `TPhatScreen`: `client.getWindow().getHandle()` + `GLFW.glfwGetMouseButton` (kéo thả, chuột phải)
+- `TPhatScreen`: `TinyFileDialogs.tinyfd_selectFolderDialog` (lwjgl-tinyfd có sẵn trong Minecraft), `client.keyboard.getClipboard()/setClipboard()`
+- `TPhatClient`: `ScreenEvents.afterRender(screen).register((screen, ctx, mx, my, delta) -> ...)` (nhân vật trên thanh chat)
+- `Matrix3x2fStack.rotate(float)` (nhân vật nghiêng)
+- Phông `.ttf` trong `assets/tphat/font/ui_*.json` (cỡ 9.5, shift 0.5) — nếu chữ lệch dòng, chỉnh `size`/`shift`
+
+## v1.5.0 — Lời 3D: 12 kiểu xuất hiện, 20 phông, màu chữ tuỳ chỉnh (đã bỏ Lời 2D)
+- Kiểu xuất hiện (`ui/LyricShapes`, Java thuần, test độc lập): Trời, Rải rác, Quanh người, Dải cong, Nảy, Vệt chữ, Phụ đề, Lao tới, Sóng, Mưa chữ, Xoắn ốc, Máy chữ. Chọn ở Cài Đặt > Lời Nhạc 3D (có khung xem trước chạy thật).
+- Phông (`ui/LyricFont`): 4 phông cũ + 12 phông OFL đóng gói (đủ tiếng Việt, xem `font/OFL-Lyric-Fonts.txt`) + Minecraft, Uniform, Galactic, Illager. Galactic/Illager biến chữ thành ký hiệu (chỉ để trang trí).
+- Màu (`ui/LyricColors`): 5 bảng cũ + Tuỳ chỉnh (sắc độ / độ đậm / độ sáng, 9 ô chọn nhanh) + Chuyển màu 2 điểm + Cầu vồng; màu quầng sáng: theo chữ / trắng / màu riêng.
+- Bỏ: Lời 2D (`Lyric2D`), 12 preset 2D, khung "Lời Nhạc 2D" trong HUD Studio. Cấu hình cũ tự chuyển (`lyricSchema`): chế độ 2D / 3D+2D thành Lời 3D, Chữ Bay giữ nguyên (nay là chế độ 2). Mã chia sẻ HUD cũ vẫn dùng được (khung lyric2d bị bỏ qua).
+- API cần xác nhận khi build: `Matrix3x2fStack.rotate(float)` cho chữ nghiêng/cong (đã dùng ở `Companion`); phông `minecraft:alt` và `minecraft:illageralt`; kích thước phông `lf_*.json` (nếu chữ lệch dòng chỉnh `size`/`shift`).

@@ -1,0 +1,6 @@
+{
+  "providers": [
+    {"type": "ttf", "file": "tphat:lyric.ttf", "size": 10.0, "oversample": 8.0, "shift": [0.0, 0.0]},
+    {"type": "reference", "id": "minecraft:default"}
+  ]
+}

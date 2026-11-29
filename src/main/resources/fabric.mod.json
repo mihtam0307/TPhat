@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "tphat",
+  "version": "${version}",
+  "name": "TPhat",
+  "description": "Liquid Glass Audio - trình phát nhạc YouTube kiểu kính iPhone, lời bài hát đồng bộ, Dynamic Island.",
+  "authors": ["TPhat"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.tphat.TPhatClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

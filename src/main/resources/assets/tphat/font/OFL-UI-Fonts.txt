@@ -1,0 +1,6 @@
+Phông giao diện đóng gói kèm TPhat (đã cắt bớt chỉ giữ chữ Latin + tiếng Việt):
+- ui_inter.ttf  : Inter (c) The Inter Project Authors - SIL Open Font License 1.1
+- ui_roboto.ttf : Roboto (c) Google - SIL Open Font License 1.1
+- ui_lora.ttf   : Lora (c) The Lora Project Authors - SIL Open Font License 1.1
+- lyric.ttf     : Montserrat (xem OFL-Montserrat.txt)
+Toàn văn giấy phép SIL OFL 1.1: https://openfontlicense.org (giống nội dung OFL-Montserrat.txt).
