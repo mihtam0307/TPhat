@@ -1,7 +1,7 @@
 package com.tphat.audio.ytm;
 
 import com.tphat.audio.PcmSource;
-import org.concentus.OpusDecoder;
+import io.github.jaredmdobson.concentus.OpusDecoder;
 
 import java.io.IOException;
 import java.io.InputStream;

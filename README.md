@@ -81,3 +81,4 @@ src/main/java/com/tphat/
 - Màu (`ui/LyricColors`): 5 bảng cũ + Tuỳ chỉnh (sắc độ / độ đậm / độ sáng, 9 ô chọn nhanh) + Chuyển màu 2 điểm + Cầu vồng; màu quầng sáng: theo chữ / trắng / màu riêng.
 - Bỏ: Lời 2D (`Lyric2D`), 12 preset 2D, khung "Lời Nhạc 2D" trong HUD Studio. Cấu hình cũ tự chuyển (`lyricSchema`): chế độ 2D / 3D+2D thành Lời 3D, Chữ Bay giữ nguyên (nay là chế độ 2). Mã chia sẻ HUD cũ vẫn dùng được (khung lyric2d bị bỏ qua).
 - API cần xác nhận khi build: `Matrix3x2fStack.rotate(float)` cho chữ nghiêng/cong (đã dùng ở `Companion`); phông `minecraft:alt` và `minecraft:illageralt`; kích thước phông `lf_*.json` (nếu chữ lệch dòng chỉnh `size`/`shift`).
+- Concentus `io.github.jaredmdobson:concentus:1.0.2` dùng gói `io.github.jaredmdobson.concentus` (không phải `org.concentus`); `ClientPlayerLikeEntity#getSkin()` thay cho `getSkinTextures()` ở Yarn 1.21.11 (xác nhận từ lần build đầu trên GitHub Actions).
