@@ -21,7 +21,11 @@ public final class LyricLayout {
         public float scale = 1f;        // hệ số cỡ chữ
         public float spread = 1f;       // độ toả của chữ phụ
         public long lifeMs = 3000;      // chữ ở lại bao lâu sau khi được hát
-        public int appear = 0;          // 0 bật lên, 1 mờ dần, 2 bay lên
+        public int appear = 0;          // 0 bật lên, 1 mờ dần, 2 bay lên, 3 rơi xuống, 4 máy chữ, 5 sóng từng chữ, 6 neon
+        public int exit = 0;            // 0 mờ dần, 1 bay lên, 2 trôi, 3 thu nhỏ, 4 rơi xuống, 5 xoá lùi
+        public int idle = 0;            // chuyển động liên tục: 0 không, 1 sóng, 2 nảy, 3 rung, 4 nhịp thở, 5 lơ lửng, 6 đung đưa
+        public float idleSpeed = 1f, idleStrength = 1f;
+        public float tilt = 0f;         // độ nghiêng dòng (độ) cho kiểu Một dòng
         public float swayX = 0, swayY = 0; // lệch mềm theo xoay đầu (px, trước hệ số chiều sâu)
     }
 
@@ -30,6 +34,7 @@ public final class LyricLayout {
         public float x, y, scale;       // tâm chữ (toạ độ GUI), cỡ nhân với cỡ chữ mặc định
         public int alpha;               // 0..255
         public boolean main;
+        public float exit;              // 0..1 tiến độ biến mất
         public boolean note;
         public float halfW, halfH;
     }
@@ -117,6 +122,7 @@ public final class LyricLayout {
             it.x = clamp(x, MARGIN + hw, sw - MARGIN - hw);
             it.y = clamp(y, MARGIN + hh, sh - MARGIN - hh);
             it.alpha = Math.round(255 * a);
+            it.exit = 1f - outF;
             it.main = i == cur;
             out.add(it);
         }

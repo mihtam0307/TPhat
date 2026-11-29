@@ -3,11 +3,12 @@ package com.tphat.ui;
 import com.tphat.audio.LyricTiming;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
 /**
- * 12 kiểu xuất hiện của Lời 3D. Không phụ thuộc Minecraft (test được độc lập).
+ * 14 kiểu xuất hiện của Lời 3D. Không phụ thuộc Minecraft (test được độc lập).
  * Mọi thứ là hàm của (vị trí phát, kích thước màn hình) -> tua bài / tạm dừng / đổi góc nhìn đều đúng.
  *
  * Kết quả là danh sách "mảnh chữ" (Piece): cả chữ hoặc từng ký tự, có toạ độ GUI, cỡ, góc xoay, độ mờ.
@@ -15,12 +16,12 @@ import java.util.Random;
  */
 public final class LyricShapes {
     public static final String[] NAMES_VI = {"Trời", "Rải rác", "Quanh người", "Dải cong", "Nảy", "Vệt chữ",
-            "Phụ đề", "Lao tới", "Sóng", "Mưa chữ", "Xoắn ốc", "Máy chữ"};
+            "Phụ đề", "Lao tới", "Sóng", "Mưa chữ", "Xoắn ốc", "Máy chữ", "Một dòng", "Chồng chữ"};
     public static final String[] NAMES_EN = {"Sky", "Scatter", "Orbit", "Ribbon", "Bounce", "Trail",
-            "Caption", "Zoom", "Wave", "Rain", "Spiral", "Typewriter"};
+            "Caption", "Zoom", "Wave", "Rain", "Spiral", "Typewriter", "One line", "Stack"};
     public static final int SKY = 0, SCATTER = 1, ORBIT = 2, RIBBON = 3, BOUNCE = 4, TRAIL = 5,
-            CAPTION = 6, ZOOM = 7, WAVE = 8, RAIN = 9, SPIRAL = 10, TYPE = 11;
-    public static final int COUNT = 12;
+            CAPTION = 6, ZOOM = 7, WAVE = 8, RAIN = 9, SPIRAL = 10, TYPE = 11, ONE_LINE = 12, STACK = 13;
+    public static final int COUNT = 14;
 
     /** Đo bề rộng chữ ở cỡ 1 (px GUI). */
     public interface Metrics {
@@ -38,6 +39,10 @@ public final class LyricShapes {
         public float depth = 1f;  // hệ số lệch mềm theo xoay đầu
         public boolean main;      // vẽ sau cùng, quầng sáng đậm hơn
         public float halfW, halfH;
+        public float exit;        // 0..1 tiến độ biến mất (để chạy kiểu thoát)
+        /** Hiệu ứng từng ký tự: 0 không, 1 sóng, 2 nảy, 3 sóng-vào (từng chữ cái hiện lần lượt). */
+        public int letterFx;
+        public float fxA, fxB;    // letterFx: biên độ (px chữ) và pha / tuổi (giây)
     }
 
     private static final float GH = 9f;
@@ -71,8 +76,11 @@ public final class LyricShapes {
             case RAIN -> rain(c, out);
             case SPIRAL -> spiral(c, out);
             case TYPE -> typewriter(c, out);
+            case ONE_LINE -> oneLine(c, out);
+            case STACK -> stack(c, out);
             default -> sky(c, out);
         }
+        postFx(out, c, Math.floorMod(shape, COUNT));
         for (Piece pc : out) finish(pc, c);
         return out;
     }
@@ -88,6 +96,8 @@ public final class LyricShapes {
         final float cx;
         final long lineLifeEnd;
         final float[] ww; // bề rộng từng chữ ở cỡ 1
+        final float[] exitAmt; // tiến độ biến mất của từng chữ (ghi lại khi tính độ mờ)
+        float lastExit;
 
         Ctx(LyricTiming.Word[] ws, Metrics m, long pos, long lineEnd, int line, LyricLayout.Params p, int sw, int sh, int cur) {
             this.ws = ws;
@@ -103,6 +113,7 @@ public final class LyricShapes {
             this.cx = sw * (0.5f + p.offX);
             this.lineLifeEnd = Math.max(lineEnd + TAIL_MS, ws[ws.length - 1].startMs() + 600);
             this.ww = new float[n];
+            this.exitAmt = new float[n];
             for (int i = 0; i < n; i++) ww[i] = Math.max(1f, m.width(ws[i].text()));
         }
 
@@ -117,11 +128,15 @@ public final class LyricShapes {
         }
 
         float visWord(int i) {
-            return vis(pos - ws[i].startMs(), lifeEnd(i));
+            float v = vis(pos - ws[i].startMs(), lifeEnd(i));
+            exitAmt[i] = lastExit;
+            return v;
         }
 
         float visLine(int i) {
-            return vis(pos - ws[i].startMs(), lineLifeEnd);
+            float v = vis(pos - ws[i].startMs(), lineLifeEnd);
+            exitAmt[i] = lastExit;
+            return v;
         }
 
         private float vis(long age, long end) {
@@ -129,9 +144,13 @@ public final class LyricShapes {
             float in = switch (p.appear) {
                 case 1 -> Anim.clamp01(a / 450f);
                 case 2 -> Anim.clamp01(a / 300f);
+                case 3 -> Anim.clamp01(a / 220f);
+                case 4, 5 -> Anim.clamp01(a / 60f);
+                case 6 -> Anim.clamp01(a / 100f);
                 default -> Anim.clamp01(a / 150f);
             };
             float out = Anim.clamp01((end - pos) / (float) FADE_OUT_MS);
+            lastExit = 1f - out;
             return in * out;
         }
 
@@ -160,6 +179,7 @@ public final class LyricShapes {
             pc.scale = scale;
             pc.alpha = alpha;
             pc.main = i == cur;
+            pc.exit = exitAmt[i];
             return pc;
         }
     }
@@ -213,6 +233,7 @@ public final class LyricShapes {
         for (LyricLayout.Item it : LyricLayout.compute(c.ws, w, c.pos, c.lineEnd, c.line, c.p, c.sw, c.sh)) {
             Piece pc = c.word(it.index, it.x, it.y, it.scale, it.alpha / 255f);
             pc.main = it.main;
+            pc.exit = it.exit;
             pc.depth = it.main ? 1f : 0.9f;
             out.add(pc);
         }
@@ -594,5 +615,203 @@ public final class LyricShapes {
                 out.add(cu);
             }
         }
+    }
+
+    // ------------------------------------------------------------------ 12. Một dòng
+
+    /** Cả câu nằm trên một hàng (chữ không xê dịch khi chữ mới hiện), có thể nghiêng; chữ hiện dần theo lúc hát. */
+    private static void oneLine(Ctx c, List<Piece> out) {
+        float spaceW = Math.max(2f, c.m.width(" "));
+        float total = spaceW * (c.n - 1);
+        for (float w : c.ww) total += w;
+        float s0 = Math.max(0.6f, Math.min(2.3f * c.p.scale, c.sw * 0.9f / Math.max(1f, total)));
+        float cy = c.sh * (c.p.posY + 0.14f);
+        float th = (float) Math.toRadians(c.p.tilt);
+        float cs = (float) Math.cos(th), sn = (float) Math.sin(th);
+        float acc = -total * s0 / 2f;
+        for (int i = 0; i < c.n; i++) {
+            float w = c.ww[i] * s0;
+            float dx = acc + w / 2f;
+            acc += w + spaceW * s0;
+            if (i > c.cur) continue;
+            float a = c.visLine(i) * (i == c.cur ? 1f : 0.9f);
+            if (a <= 0.02f) continue;
+            Piece pc = c.word(i, c.cx + dx * cs, cy + dx * sn + c.rise(i), s0 * (i == c.cur ? 1.1f : 1f) * c.pop(i), a);
+            pc.rot = th;
+            pc.depth = 1f;
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ 13. Chồng chữ
+
+    /** Chữ to nhỏ khác nhau xếp thành một khối, mỗi chữ mới hát thì khối trượt để giữ ở giữa (kiểu lyric edit TikTok). */
+    private static void stack(Ctx c, List<Piece> out) {
+        float s0 = fitScale(c, 2.2f * c.p.scale, 0.8f);
+        float[] sz = new float[c.n], w2 = new float[c.n], tilt = new float[c.n];
+        Random r = c.rnd(63);
+        for (int i = 0; i < c.n; i++) {
+            sz[i] = s0 * (0.75f + r.nextFloat() * 0.6f);
+            w2[i] = c.ww[i] * sz[i];
+            tilt[i] = (r.nextFloat() - 0.5f) * 0.1f;
+        }
+        float gap = 3.2f * s0, maxW = c.sw * 0.8f, rowH = GH * s0 * 1.35f;
+        int kNow = c.cur + 1, kPrev = Math.max(1, c.cur);
+        Rows now = layout(Arrays.copyOf(w2, kNow), 1f, gap, maxW, rowH, 4);
+        Rows prev = layout(Arrays.copyOf(w2, kPrev), 1f, gap, maxW, rowH, 4);
+        float e = c.step();
+        float cy = c.sh * (c.p.posY + 0.16f);
+        for (int i = 0; i <= c.cur; i++) {
+            float a = c.visLine(i) * (i == c.cur ? 1f : 0.92f);
+            if (a <= 0.02f) continue;
+            float lx = now.left[i], ly = now.cy[i];
+            if (c.cur > 0 && i < kPrev) {
+                lx = Anim.lerp(prev.left[i], now.left[i], e);
+                ly = Anim.lerp(prev.cy[i], now.cy[i], e);
+            }
+            Piece pc = c.word(i, c.cx + lx + w2[i] / 2f, cy + ly + c.rise(i), sz[i] * (i == c.cur ? 1.12f : 1f) * c.pop(i), a);
+            pc.rot = tilt[i];
+            pc.depth = 0.9f + 0.1f * (i % 3);
+            out.add(pc);
+        }
+    }
+
+    // ------------------------------------------------------------------ hiệu ứng thêm: vào / thoát / chuyển động liên tục
+
+    private static float neon(long age) {
+        if (age < 0) return 0f;
+        float ramp = Anim.clamp01(age / 140f);
+        return age > 120 && age < 520 && (age / 65) % 2 == 1 ? ramp * 0.25f : ramp;
+    }
+
+    private static float hash(long a, int b, int c) {
+        long x = a * 73856093L ^ b * 19349663L ^ c * 83492791L;
+        x ^= x >>> 13;
+        x *= 0x5bd1e995L;
+        x ^= x >>> 15;
+        return ((x & 1023) / 511.5f) - 1f;
+    }
+
+    /**
+     * Kiểu hiện 3-6, kiểu thoát, chuyển động liên tục. Chạy sau khi kiểu bố cục đã tạo các mảnh chữ
+     * (kiểu hiện 0-2 đã nằm sẵn trong từng bố cục).
+     */
+    private static void postFx(List<Piece> out, Ctx c, int shape) {
+        LyricLayout.Params p = c.p;
+        boolean enterFx = p.appear >= 3, exitFx = p.exit > 0, idleFx = p.idle > 0;
+        if (!enterFx && !exitFx && !idleFx) return;
+        float t = c.pos / 1000f * Math.max(0.2f, p.idleSpeed);
+        float st = Math.max(0f, p.idleStrength);
+        for (int k = 0; k < out.size(); k++) {
+            Piece pc = out.get(k);
+            if (pc.word < 0 || pc.word >= c.n || pc.text == null || pc.text.isEmpty() || "|".equals(pc.text)) continue;
+            final String full = pc.text;
+            final int len = full.length();
+            float reveal = 1f;
+            long age = c.pos - c.ws[pc.word].startMs();
+
+            // ---- vào
+            boolean skipEnter = shape == CAPTION && !pc.main;
+            if (enterFx && !skipEnter && age >= 0 && shape != TYPE) {
+                switch (p.appear) {
+                    case 3 -> pc.y -= (1f - Anim.easeOutCubic(age / 380f)) * 26f;
+                    case 4 -> {
+                        if (len > 1) {
+                            float dur = Math.max(150f, (c.ws[pc.word].endMs() - c.ws[pc.word].startMs()) * 0.75f);
+                            reveal = Math.min(reveal, Anim.clamp01(age / dur));
+                        }
+                    }
+                    case 5 -> {
+                        if (len > 1) {
+                            if (age < len * 45L + 330L) {
+                                pc.letterFx = 3;
+                                pc.fxA = 7f;
+                                pc.fxB = age / 1000f;
+                            }
+                        } else {
+                            pc.y -= (1f - Anim.easeOutCubic(age / 300f)) * 10f;
+                        }
+                    }
+                    case 6 -> pc.alpha *= neon(age);
+                    default -> { }
+                }
+            }
+
+            // ---- thoát
+            float e = pc.exit;
+            if (exitFx && e > 0.001f) {
+                switch (p.exit) {
+                    case 1 -> pc.y -= e * 22f;
+                    case 2 -> {
+                        float dir = pc.word % 2 == 0 ? 1f : -1f;
+                        pc.x += dir * e * 28f;
+                        pc.y -= e * 8f;
+                        pc.rot += dir * e * 0.1f;
+                    }
+                    case 3 -> pc.scale *= 1f - 0.55f * e;
+                    case 4 -> pc.y += e * e * 30f;
+                    case 5 -> {
+                        if (len > 1) reveal = Math.min(reveal, 1f - e);
+                    }
+                    default -> { }
+                }
+            }
+
+            // ---- chuyển động liên tục
+            if (idleFx) {
+                switch (p.idle) {
+                    case 1 -> {
+                        if (len > 1) {
+                            if (pc.letterFx == 0) {
+                                pc.letterFx = 1;
+                                pc.fxA = 2.4f * st;
+                                pc.fxB = t * 5f;
+                            }
+                        } else {
+                            pc.y += (float) Math.sin(t * 5f + k * 0.55f) * 2.4f * st * pc.scale;
+                        }
+                    }
+                    case 2 -> {
+                        if (len > 1) {
+                            if (pc.letterFx == 0) {
+                                pc.letterFx = 2;
+                                pc.fxA = 3.4f * st;
+                                pc.fxB = t * 6f;
+                            }
+                        } else {
+                            float h = Math.max(0f, (float) Math.sin(t * 6f - k * 0.5f));
+                            pc.y -= h * h * 3.4f * st * pc.scale;
+                        }
+                    }
+                    case 3 -> {
+                        long q = (long) (t * 18f);
+                        pc.x += hash(q, pc.word, k) * 1.4f * st * pc.scale;
+                        pc.y += hash(q + 7, pc.word, k + 3) * 1.4f * st * pc.scale;
+                    }
+                    case 4 -> pc.scale *= 1f + 0.07f * st * (float) Math.sin(t * 3f);
+                    case 5 -> pc.y += (float) Math.sin(t * 1.6f + pc.word * 0.7f) * 3.5f * st;
+                    case 6 -> {
+                        float sw = (float) Math.sin(t * 1.8f + pc.word * 0.5f);
+                        pc.rot += sw * 0.06f * st;
+                        pc.x += sw * 2f * st;
+                    }
+                    default -> { }
+                }
+            }
+
+            // ---- máy chữ / xoá lùi: chỉ vẽ phần đầu của chữ, giữ nguyên mép trái
+            if (reveal < 0.999f) {
+                int shown = (int) Math.ceil(len * Math.max(0f, reveal));
+                if (shown <= 0) {
+                    pc.alpha = 0f;
+                } else if (shown < len) {
+                    float fw = Math.max(1f, c.m.width(full)), pw = Math.max(1f, c.m.width(full.substring(0, shown)));
+                    pc.text = full.substring(0, shown);
+                    pc.x -= (fw - pw) * pc.scale / 2f;
+                }
+            }
+        }
+        // alpha quá nhỏ: bỏ hẳn (Minecraft coi màu có alpha < 4 là đục hoàn toàn)
+        out.removeIf(pc -> pc.alpha <= 0.02f);
     }
 }

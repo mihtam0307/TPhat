@@ -61,6 +61,22 @@ public final class TPhatConfig {
     public int lyricGlowMode = 0;       // quầng sáng: 0 theo màu chữ, 1 trắng, 2 màu riêng
     public float lyricGlowHue = 0.58f;  // sắc độ quầng sáng riêng
     public int lyricSchema = 0;         // phiên bản cấu hình lời (chuyển đổi bản cũ có Lời 2D)
+    // ---- v1.6: hiệu ứng chữ nâng cao (lấy ý từ LyricsFlow / ShowTheLyrics) ----
+    public int lyricExit = 0;           // kiểu biến mất: 0 mờ dần, 1 bay lên, 2 trôi, 3 thu nhỏ, 4 rơi xuống, 5 xoá lùi
+    public int lyricIdle = 0;           // chuyển động liên tục: 0 không, 1 sóng, 2 nảy, 3 rung, 4 nhịp thở, 5 lơ lửng, 6 đung đưa
+    public float lyricIdleSpeed = 1f;   // 0.3-3
+    public float lyricIdleStrength = 1f; // 0.3-2.5
+    public float lyricTilt = 0f;        // độ nghiêng dòng (độ) cho kiểu Một dòng, -15..15
+    public boolean lyricUpper = false;  // viết HOA toàn bộ
+    public boolean lyricBold = false;   // in đậm
+    public boolean lyricShadow = false; // đổ bóng chữ (khi quầng sáng bật thì quầng sáng thay bóng)
+    public int lyricOutline = 0;        // viền chữ: 0 tắt, 1 mảnh, 2 dày
+    public int lyricOutlineColor = 0;   // màu viền: 0 đen, 1 trắng, 2 theo màu quầng sáng
+    public float lyricOpacity = 1f;     // độ trong suốt chữ 0.3-1
+    public boolean lyricSparkle = false; // lấp lánh trên chữ
+    public float lyricSparkleAmount = 1f; // 0.5-3
+    public int lyricLeadMs = 120;       // chữ hiện sớm hơn lúc hát chừng này (ms), bù độ trễ hiển thị
+    public boolean lyricWordSync = true; // ưu tiên lời có thời gian từng chữ thật (NetEase) khi bài có
 
     // ---- HUD ----
     public float islandScale = 1f;

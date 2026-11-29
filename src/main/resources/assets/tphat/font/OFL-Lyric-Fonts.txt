@@ -11,4 +11,6 @@ Phông chữ lời bài hát đóng gói kèm TPhat (đã cắt bớt, chỉ gi�
 - lf_arsenalsc.ttf      : Arsenal SC (c) The Arsenal Project Authors
 - lf_jbmono.ttf         : JetBrains Mono Bold (c) The JetBrains Mono Project Authors
 - lf_nationalpark.ttf   : National Park Bold (c) The National Park Project Authors
+- lf_pacifico.ttf       : Pacifico Regular (c) The Pacifico Project Authors (nguyên bản, không chỉnh sửa) - xem OFL-Pacifico.txt
+- lf_lobster.ttf        : Lobster Regular (c) The Lobster Project Authors, Reserved Font Name "Lobster" (nguyên bản, không chỉnh sửa) - xem OFL-Lobster.txt
 Bản quyền chính xác nằm trong phần "name" của từng file .ttf; toàn văn giấy phép OFL 1.1 xem OFL-Montserrat.txt cùng thư mục.

@@ -359,15 +359,19 @@ final class SettingsPages {
     private static void lyric(TPhatScreen s, int x, int w) {
         TPhatConfig c = s.cfg;
         Ctx k = panel(s, x, w, Icons.LYRIC, 0xA855F7, L.t("Lời Nhạc 3D", "3D Lyrics"),
-                L.t("12 kiểu xuất hiện, 20 phông, màu chữ tuỳ chỉnh & đồng bộ · Tự lưu", "12 appear styles, 20 fonts, custom colors & sync · Auto-saved"), () -> {
+                L.t("14 kiểu xuất hiện, 22 phông, hiệu ứng vào/thoát/chuyển động, đồng bộ từng chữ · Tự lưu", "14 appear styles, 22 fonts, in/out/idle effects, word sync · Auto-saved"), () -> {
                     TPhatConfig d = new TPhatConfig();
                     c.lyricMode = d.lyricMode; c.lyricShape = d.lyricShape; c.lyricFontIdx = d.lyricFontIdx; c.lyricStyle = d.lyricStyle;
                     c.lyricHue = d.lyricHue; c.lyricSat = d.lyricSat; c.lyricBri = d.lyricBri; c.lyricHue2 = d.lyricHue2;
                     c.lyricGlowMode = d.lyricGlowMode; c.lyricGlowHue = d.lyricGlowHue;
                     c.lyricY = d.lyricY; c.lyricX = d.lyricX; c.lyricSpread = d.lyricSpread; c.lyricLife = d.lyricLife; c.lyricGlow = d.lyricGlow;
                     c.lyricAppear = d.lyricAppear; c.lyricScale = d.lyricScale; c.lyricNotes = d.lyricNotes;
+                    c.lyricExit = d.lyricExit; c.lyricIdle = d.lyricIdle; c.lyricIdleSpeed = d.lyricIdleSpeed; c.lyricIdleStrength = d.lyricIdleStrength;
+                    c.lyricTilt = d.lyricTilt; c.lyricUpper = d.lyricUpper; c.lyricBold = d.lyricBold; c.lyricShadow = d.lyricShadow;
+                    c.lyricOutline = d.lyricOutline; c.lyricOutlineColor = d.lyricOutlineColor; c.lyricOpacity = d.lyricOpacity;
+                    c.lyricSparkle = d.lyricSparkle; c.lyricSparkleAmount = d.lyricSparkleAmount; c.lyricLeadMs = d.lyricLeadMs; c.lyricWordSync = d.lyricWordSync;
                 });
-        k.sec(L.t("1. CHẾ ĐỘ & 12 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 12 3D TEXT APPEAR STYLES"));
+        k.sec(L.t("1. CHẾ ĐỘ & 14 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 14 3D TEXT APPEAR STYLES"));
         k.cycle(Icons.LYRIC, 0xA855F7, L.t("Chế Độ Lời", "Lyrics Mode"),
                 L.a(new String[]{"Tắt", "Lời 3D", "Chữ Bay"}, new String[]{"Off", "3D Lyrics", "Floating Words"}),
                 () -> c.lyricMode, v -> c.lyricMode = v);
@@ -382,16 +386,17 @@ final class SettingsPages {
                 s.needRebuild = true;
             });
         }
-        k.y += (LyricShapes.COUNT / cols) * 16 + 4;
+        k.y += ((LyricShapes.COUNT + cols - 1) / cols) * 16 + 4;
         final int py = k.y;
         s.deco(k.x, py, k.w, 84, R_CONTENT, (dc, xx, yy, ww, hh, hov, a) -> {
             GlassDraw.roundRect(dc, xx, yy, ww, hh, 8, TPhatScreen.col(a, 0x000000, 80));
             LYRIC_PREVIEW.preview(dc, s.textRenderer(), xx + 2, yy + 2, ww - 4, hh - 4, c, NowPlaying.track(), System.nanoTime());
         });
         k.y += 88;
-        k.cycle(Icons.SPARK, 0xA855F7, L.t("Kiểu Hiện Từng Chữ", "Per-word Appear"), L.a(new String[]{"Bật lên", "Mờ dần", "Bay lên"}, new String[]{"Pop", "Fade", "Float up"}),
+        k.cycle(Icons.SPARK, 0xA855F7, L.t("Kiểu Hiện Từng Chữ", "Per-word Appear"), L.a(new String[]{"Bật lên", "Mờ dần", "Bay lên", "Rơi xuống", "Máy chữ", "Sóng từng chữ", "Neon nhấp nháy"},
+                        new String[]{"Pop", "Fade", "Float up", "Drop", "Typewriter", "Letter wave", "Neon flicker"}),
                 () -> c.lyricAppear, v -> c.lyricAppear = v);
-        k.sec(L.t("2. PHÔNG CHỮ (20 PHÔNG)", "2. FONT (20 FONTS)"));
+        k.sec(L.t("2. PHÔNG CHỮ (22 PHÔNG)", "2. FONT (22 FONTS)"));
         k.cycle(Icons.TEXT, 0xEC4899, L.t("Phông Chữ Lời", "Lyrics Font"), LyricFont.NAMES, () -> c.lyricFontIdx, v -> c.lyricFontIdx = v);
         k.sec(L.t("3. MÀU CHỮ", "3. TEXT COLOR"));
         k.cycle(Icons.PALETTE, 0xEC4899, L.t("Kiểu Màu Chữ", "Text Colors"), L.a(LyricColors.STYLE_VI, LyricColors.STYLE_EN),
@@ -436,7 +441,45 @@ final class SettingsPages {
         k.slider(Icons.SPARK, 0xA855F7, () -> L.t("Thời Gian Hiện", "Lifetime") + " (" + String.format("%.1fs", c.lyricLife) + ")", norm(c.lyricLife, 1.5, 6), v -> c.lyricLife = (float) den(v, 1.5, 6));
         k.slider(Icons.BRIGHT, 0xA855F7, () -> L.t("Quầng Sáng", "Glow") + " (" + Math.round(c.lyricGlow * 100) + "%)", norm(c.lyricGlow, 0, 1.5), v -> c.lyricGlow = (float) den(v, 0, 1.5));
         k.toggle(Icons.NOTE, 0xA855F7, L.t("Nốt Nhạc Bay", "Floating Notes"), () -> c.lyricNotes, () -> c.lyricNotes = !c.lyricNotes);
-        k.sec(L.t("5. ĐỒNG BỘ LỜI (LỆCH NHANH / CHẬM)", "5. LYRIC SYNC (EARLIER / LATER)"));
+        k.sec(L.t("5. HIỆU ỨNG CHỮ NÂNG CAO", "5. ADVANCED TEXT EFFECTS"));
+        k.cycle(Icons.SPARK, 0x22D3EE, L.t("Kiểu Biến Mất", "Exit Style"),
+                L.a(new String[]{"Mờ dần", "Bay lên", "Trôi sang bên", "Thu nhỏ", "Rơi xuống", "Xoá lùi"},
+                        new String[]{"Fade", "Float up", "Drift", "Shrink", "Drop", "Backspace"}),
+                () -> c.lyricExit, v -> c.lyricExit = v);
+        k.cycle(Icons.WAVE, 0x22D3EE, L.t("Chuyển Động Liên Tục", "Continuous Motion"),
+                L.a(new String[]{"Không", "Sóng", "Nảy", "Rung", "Nhịp thở", "Lơ lửng", "Đung đưa"},
+                        new String[]{"None", "Wave", "Bounce", "Shake", "Pulse", "Float", "Sway"}),
+                () -> c.lyricIdle, v -> c.lyricIdle = v);
+        k.slider(Icons.WAVE, 0x22D3EE, () -> L.t("Tốc Độ Chuyển Động", "Motion Speed") + " (" + String.format("%.1fx", c.lyricIdleSpeed) + ")",
+                norm(c.lyricIdleSpeed, 0.3, 3), v -> c.lyricIdleSpeed = (float) den(v, 0.3, 3));
+        k.slider(Icons.WAVE, 0x22D3EE, () -> L.t("Biên Độ Chuyển Động", "Motion Size") + " (" + String.format("%.1fx", c.lyricIdleStrength) + ")",
+                norm(c.lyricIdleStrength, 0.3, 2.5), v -> c.lyricIdleStrength = (float) den(v, 0.3, 2.5));
+        k.slider(Icons.MOVE, 0x22D3EE, () -> L.t("Nghiêng Dòng (kiểu Một dòng)", "Line Tilt (One line)") + " (" + Math.round(c.lyricTilt) + "°)",
+                norm(c.lyricTilt, -15, 15), v -> c.lyricTilt = (float) den(v, -15, 15));
+        k.toggle(Icons.TEXT, 0xEC4899, L.t("VIẾT HOA TOÀN BỘ", "UPPERCASE"), () -> c.lyricUpper, () -> c.lyricUpper = !c.lyricUpper);
+        k.toggle(Icons.TEXT, 0xEC4899, L.t("In Đậm", "Bold"), () -> c.lyricBold, () -> c.lyricBold = !c.lyricBold);
+        k.toggle(Icons.TEXT, 0xEC4899, L.t("Đổ Bóng Chữ (khi tắt quầng sáng)", "Drop Shadow (when glow is off)"), () -> c.lyricShadow, () -> c.lyricShadow = !c.lyricShadow);
+        k.cycle(Icons.FRAME, 0xEC4899, L.t("Viền Chữ", "Text Outline"),
+                L.a(new String[]{"Tắt", "Mảnh", "Dày"}, new String[]{"Off", "Thin", "Thick"}),
+                () -> c.lyricOutline, v -> c.lyricOutline = v);
+        k.cycle(Icons.PALETTE, 0xEC4899, L.t("Màu Viền", "Outline Color"),
+                L.a(new String[]{"Đen", "Trắng", "Theo quầng sáng"}, new String[]{"Black", "White", "Match glow"}),
+                () -> c.lyricOutlineColor, v -> c.lyricOutlineColor = v);
+        k.slider(Icons.EYE, 0xEC4899, () -> L.t("Độ Đậm Chữ (trong suốt)", "Text Opacity") + " (" + Math.round(c.lyricOpacity * 100) + "%)",
+                norm(c.lyricOpacity, 0.3, 1), v -> c.lyricOpacity = (float) den(v, 0.3, 1));
+        k.toggle(Icons.STAR, 0xF59E0B, L.t("Lấp Lánh Trên Chữ", "Text Sparkle"), () -> c.lyricSparkle, () -> c.lyricSparkle = !c.lyricSparkle);
+        k.slider(Icons.STAR, 0xF59E0B, () -> L.t("Lượng Lấp Lánh", "Sparkle Amount") + " (" + String.format("%.1fx", c.lyricSparkleAmount) + ")",
+                norm(c.lyricSparkleAmount, 0.5, 3), v -> c.lyricSparkleAmount = (float) den(v, 0.5, 3));
+        k.sec(L.t("6. ĐỒNG BỘ LỜI (LỆCH NHANH / CHẬM)", "6. LYRIC SYNC (EARLIER / LATER)"));
+        k.toggle(Icons.SYNC, 0x22C55E, L.t("Ưu Tiên Lời Từng Chữ Thật (NetEase)", "Prefer Real Word Timing (NetEase)"), () -> c.lyricWordSync, () -> {
+            c.lyricWordSync = !c.lyricWordSync;
+            LyricsService.reload(NowPlaying.track());
+        });
+        k.text(() -> LyricsService.lines.isEmpty() ? "" : (LyricsService.wordSynced
+                ? L.t("Bài này: có thời gian từng chữ thật", "This song: real per-word timing")
+                : L.t("Bài này: ước lượng từng chữ từ lời theo dòng", "This song: per-word timing estimated from line lyrics")), 200);
+        k.slider(Icons.SYNC, 0x22C55E, () -> L.t("Hiện Sớm Hơn Lúc Hát", "Show Earlier By") + " (" + c.lyricLeadMs + "ms)",
+                norm(c.lyricLeadMs, 0, 400), v -> c.lyricLeadMs = (int) Math.round(den(v, 0, 400) / 10.0) * 10);
         k.text(() -> L.t("Lệch lời hiện tại: ", "Current offset: ") + (LyricsService.offsetMs > 0 ? "+" : "") + LyricsService.offsetMs / 1000.0 + "s", 220);
         long[] st = {-500, -100, 100, 500};
         k.buttons(new String[]{"-0.5s", "-0.1s", "+0.1s", "+0.5s", L.t("Về 0", "Reset"), L.t("Tải lại lời", "Reload")}, -1, i -> {
@@ -806,7 +849,7 @@ final class SettingsPages {
                 "\u2022 Playlist riêng, kéo thả hàng đợi, chuột phải thêm vào playlist",
                 "\u2022 Đồng bộ Spotify / trình duyệt trên Windows",
                 "\u2022 6 kiểu thanh trên cùng, 3 cỡ cửa sổ, 4 mức gọn, 6 phông chữ",
-                "\u2022 Lời 3D: 12 kiểu xuất hiện, 20 phông, màu chữ tuỳ chỉnh (đã bỏ Lời 2D)",
+                "\u2022 Lời 3D: 14 kiểu xuất hiện, 22 phông, hiệu ứng vào/thoát/chuyển động, bám theo từng chữ",
                 "\u2022 13 nhân vật pixel, HUD Layout Studio, tiếng Anh"
         }, new String[]{
                 "\u2022 New Liquid Glass UI like the video (sidebar, 2-column Settings)",
@@ -814,7 +857,7 @@ final class SettingsPages {
                 "\u2022 Own playlists, drag-to-reorder queue, right-click to add",
                 "\u2022 Spotify / browser sync on Windows",
                 "\u2022 6 top bar styles, 3 window sizes, 4 densities, 6 fonts",
-                "\u2022 3D lyrics: 12 appear styles, 20 fonts, custom text color (2D lyrics removed)",
+                "\u2022 3D lyrics: 14 appear styles, 22 fonts, in/out/idle effects, per-word tracking",
                 "\u2022 13 pixel companions, HUD Layout Studio, English UI"
         });
         for (String n : news) k.text(() -> n, 210);
