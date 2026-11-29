@@ -19,6 +19,12 @@ jobs:
           gradle-version: 9.2.0
       - name: Build
         run: gradle build --stacktrace
+      - name: Inspect Concentus jar (chỉ để chẩn đoán)
+        if: always()
+        run: |
+          J=$(find ~/.gradle -name 'concentus-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' | head -1)
+          echo "JAR=$J"
+          [ -n "$J" ] && unzip -l "$J" | grep -E "OpusDecoder|OpusException|\.class" | head -15 || echo "KHONG TIM THAY JAR concentus"
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:

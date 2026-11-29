@@ -6,7 +6,7 @@ import net.minecraft.client.gui.PlayerSkinDrawer;
 
 /**
  * Vẽ mặt (kèm lớp mũ) từ skin của người chơi.
- * API cần xác nhận khi build: AbstractClientPlayerEntity#getSkinTextures() và PlayerSkinDrawer.draw(...).
+ * Yarn 1.21.11: ClientPlayerLikeEntity#getSkin() (trước đây là getSkinTextures()) và PlayerSkinDrawer.draw(context, textures, x, y, size).
  */
 public final class SkinFace {
     private SkinFace() {}
@@ -15,7 +15,7 @@ public final class SkinFace {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || mc.player == null) return false;
         try {
-            PlayerSkinDrawer.draw(c, mc.player.getSkinTextures(), x, y, size);
+            PlayerSkinDrawer.draw(c, mc.player.getSkin(), x, y, size);
             return true;
         } catch (Throwable e) {
             return false;
