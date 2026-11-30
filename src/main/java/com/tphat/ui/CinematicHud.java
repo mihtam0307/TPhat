@@ -8,11 +8,14 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
 /**
- * Cinematic Night HUD: khi chơi ban đêm (hoặc luôn bật) -> viền điện ảnh trên/dưới, tối góc,
- * và lời nhạc lớn kiểu karaoke (phần đã hát sáng dần theo thời gian).
+ * Cinematic Night HUD: khi chơi ban đêm (hoặc luôn bật) -> tối góc và lời nhạc lớn kiểu karaoke
+ * (phần đã hát sáng dần theo thời gian). Viền điện ảnh đen trên/dưới chỉ hiện khi người chơi tự bật
+ * "Viền Điện Ảnh" (v1.6.1: mặc định tắt, trước đó tự hiện mỗi khi trời tối).
  */
 public final class CinematicHud {
     private float on;
+    /** Giữ trạng thái bật thêm vài giây sau khi điều kiện tắt: isActive() chớp tắt khi chuyển bài làm viền trượt vào/ra liên tục. */
+    private float hold;
 
     public static boolean isNight(MinecraftClient mc) {
         if (mc.world == null) return false;
@@ -22,8 +25,10 @@ public final class CinematicHud {
 
     public void render(DrawContext c, TextRenderer tr, MinecraftClient mc, float dt, TPhatConfig cfg) {
         AudioEngine en = AudioEngine.I;
-        boolean want = cfg.cinematic && en.current() != null && en.isActive()
+        boolean cond = cfg.cinematic && en.current() != null && en.isActive()
                 && (cfg.cinematicAlways || isNight(mc));
+        hold = cond ? 4f : Math.max(0f, hold - dt);
+        boolean want = cond || (cfg.cinematic && hold > 0f);
         on = Anim.smooth(on, want ? 1f : 0f, dt, 3f);
         if (on < 0.01f) return;
         float e = Anim.easeOutCubic(on);

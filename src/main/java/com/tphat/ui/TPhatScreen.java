@@ -91,6 +91,11 @@ public class TPhatScreen extends Screen {
     // kéo thả hàng đợi / chuột phải
     private boolean leftWas, rightWas;
     private int dragFrom = -1;
+    /** Thanh cuộn kéo được: vùng đang kéo (-1 = không) và chỗ chuột bấm trên con trượt. */
+    private int sbDrag = -1;
+    private float sbGrab;
+    /** Bề rộng thanh cuộn (điểm GUI); khi rê chuột / đang kéo nở thêm SB_GROW. */
+    private static final int SB_W = 6, SB_GROW = 2;
     private int dragY;
     private Track popupTrack;
     private int popupX, popupY;
@@ -1226,7 +1231,21 @@ public class TPhatScreen extends Screen {
         long win = client.getWindow().getHandle();
         boolean left = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
         boolean right = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
-        if (left && !leftWas && popupTrack == null) {
+        // thanh cuộn: bấm vào con trượt để kéo, bấm vào rãnh để nhảy tới đó
+        if (left && !leftWas && popupTrack == null && dragFrom < 0) {
+            for (int r = 1; r < 3; r++) {
+                int[] g = sbGeom(r);
+                if (g == null || !sbHit(g, r, mx, my)) continue;
+                sbDrag = r;
+                sbGrab = my >= g[1] && my < g[1] + g[3] ? my - g[1] : g[3] / 2f;
+                break;
+            }
+        }
+        if (sbDrag >= 0) {
+            if (left) sbDragTo(sbDrag, my);
+            else sbDrag = -1;
+        }
+        if (left && !leftWas && popupTrack == null && sbDrag < 0) {
             for (Item it : items) {
                 if (it.handle >= 0 && inside(it, mx, my) && visible(it)) {
                     dragFrom = it.handle;
@@ -1334,7 +1353,7 @@ public class TPhatScreen extends Screen {
         if (dragFrom >= 0) {
             c.fill(cx0, dragY - 1, cx0 + cw, dragY + 1, col(uiA, accentRgb(), 255));
         }
-        for (int r = 1; r < 3; r++) paintScrollbar(c, r);
+        for (int r = 1; r < 3; r++) paintScrollbar(c, r, mx, my);
         if (now < toastUntil && !toast.isEmpty()) {
             int w = Math.min(cw, tw(toast) + 20);
             int x = cx0 + (cw - w) / 2, y = barY - 20;
@@ -1345,14 +1364,48 @@ public class TPhatScreen extends Screen {
         if (intro) paintIntro(c, now);
     }
 
-    private void paintScrollbar(DrawContext c, int r) {
+    /** Toạ độ thanh cuộn vùng r: {x, yCon trượt, rộng, caoCon trượt}; null nếu vùng không cuộn được. */
+    private int[] sbGeom(int r) {
         float max = maxScroll(r);
-        if (max <= 0) return;
+        if (max <= 0) return null;
         int[] k = clip[r];
         int h = k[3] - k[1];
-        int bh = Math.max(14, (int) (h * h / (float) (h + max)));
-        int by = k[1] + (int) ((h - bh) * (scroll[r] / max));
-        GlassDraw.roundRect(c, k[2] + 1, by, 2, bh, 1, col(uiA, 0xFFFFFF, 90));
+        if (h < 12) return null;
+        int bh = Math.max(24, (int) (h * h / (float) (h + max)));
+        bh = Math.min(bh, h);
+        int by = k[1] + Math.round((h - bh) * Anim.clamp01(scroll[r] / max));
+        int bx = r == R_SIDE ? k[2] - SB_W - 1 : k[2] - 3; // sidebar: nằm trong nền sidebar
+        return new int[]{bx, by, SB_W, bh};
+    }
+
+    /** Vùng bấm rộng hơn hình vẽ vài điểm cho dễ trúng. */
+    private boolean sbHit(int[] g, int r, int mx, int my) {
+        int[] k = clip[r];
+        return mx >= g[0] - 2 && mx < g[0] + g[2] + 3 && my >= k[1] && my < k[3];
+    }
+
+    private void sbDragTo(int r, int my) {
+        int[] g = sbGeom(r);
+        if (g == null) {
+            sbDrag = -1;
+            return;
+        }
+        int[] k = clip[r];
+        float room = (k[3] - k[1]) - g[3];
+        float f = room <= 0 ? 0f : Anim.clamp01((my - sbGrab - k[1]) / room);
+        scroll[r] = scrollT[r] = f * maxScroll(r);
+    }
+
+    private void paintScrollbar(DrawContext c, int r, int mx, int my) {
+        int[] g = sbGeom(r);
+        if (g == null) return;
+        int[] k = clip[r];
+        boolean act = sbDrag == r || sbHit(g, r, mx, my);
+        int grow = act ? SB_GROW : 0;
+        int x = g[0] - grow / 2, w = g[2] + grow;
+        // rãnh mờ suốt chiều cao + con trượt sáng (rê chuột / đang kéo thì to và sáng hơn)
+        GlassDraw.roundRect(c, x, k[1], w, k[3] - k[1], w / 2, col(uiA, 0xFFFFFF, act ? 40 : 22));
+        GlassDraw.roundRect(c, x, g[1], w, g[3], w / 2, col(uiA, 0xFFFFFF, sbDrag == r ? 230 : act ? 190 : 130));
     }
 
     private void layoutItems() {

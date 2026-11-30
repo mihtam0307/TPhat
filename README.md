@@ -24,7 +24,7 @@ Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đ�
 gradle wrapper --gradle-version 9.2.0
 ./gradlew build
 ```
-File mod: `build/libs/tphat-1.5.0.jar` -> bỏ vào thư mục `mods`.
+File mod: `build/libs/tphat-1.6.0.jar` -> bỏ vào thư mục `mods`.
 Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
 
 ## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)
@@ -82,3 +82,19 @@ src/main/java/com/tphat/
 - Bỏ: Lời 2D (`Lyric2D`), 12 preset 2D, khung "Lời Nhạc 2D" trong HUD Studio. Cấu hình cũ tự chuyển (`lyricSchema`): chế độ 2D / 3D+2D thành Lời 3D, Chữ Bay giữ nguyên (nay là chế độ 2). Mã chia sẻ HUD cũ vẫn dùng được (khung lyric2d bị bỏ qua).
 - API cần xác nhận khi build: `Matrix3x2fStack.rotate(float)` cho chữ nghiêng/cong (đã dùng ở `Companion`); phông `minecraft:alt` và `minecraft:illageralt`; kích thước phông `lf_*.json` (nếu chữ lệch dòng chỉnh `size`/`shift`).
 - Concentus `io.github.jaredmdobson:concentus:1.0.2` dùng gói `io.github.jaredmdobson.concentus` (không phải `org.concentus`); `ClientPlayerLikeEntity#getSkin()` thay cho `getSkinTextures()` ở Yarn 1.21.11 (xác nhận từ lần build đầu trên GitHub Actions).
+
+
+## v1.6.0 — Lời 3D thông minh hơn (học theo LyricsFlow + ShowTheLyrics) + sửa viền đen
+- **Thời gian từng chữ** (`audio/LyricTiming`): trọng số = âm tiết (+0.6 sau , . ! ?), tốc độ hát = trung vị của bài (85% khoảng cách dòng), mỗi dòng hát trong min(92% khoảng cách, trọng số/tốc độ); **dò nhịp bài** từ mốc các dòng (64-180 BPM, ưu tiên 80-150) rồi căn chữ vào lưới 1/4 hoặc 1/2 nhịp. Có lời từng chữ thật (NetEase / LRC nâng cao) thì vẫn dùng thẳng.
+- **Gộp chữ** (kiểu chữ bay: Trời, Rải rác, Quanh người, Vệt chữ, Lao tới, Mưa chữ, Xoắn ốc): bỏ dấu câu (giữ ? !), chữ ngắn (tiếng Việt ≤ 2 chữ cái, ngôn ngữ khác ≤ 3) gộp với chữ sau.
+- **Không đè nhau / tránh HUD** (`LyricShapes.avoidPass`): chữ không vào vùng Dynamic Island ở trên và thanh đồ ở dưới, không che tâm ngắm, các chữ đang đè nhau bị đẩy ra; Rải rác thử 40 vị trí thay vì 14.
+- **Nhấn chữ**: chữ phụ (và, mà, the...) nhỏ lại, chữ cuối vế to ra (Rải rác, Chồng chữ). **Nhún theo nhịp**: chữ + quầng sáng đập đúng tiếng trống (thanh trượt 0-150%). Chuyển cảnh chữ chính nhanh/chậm theo độ dài chữ.
+- Cài Đặt > Lời Nhạc 3D > mục 6 "Chữ thông minh" (4 tuỳ chọn, hiện BPM dò được); mục đồng bộ thành mục 7.
+- **Sửa viền đen trên/dưới**: viền điện ảnh tự hiện mỗi khi trời tối khi đang phát nhạc, và trượt vào/ra khi chuyển bài. Nay mặc định TẮT (cấu hình cũ tự chuyển), chỉ hiện khi bật "Viền Điện Ảnh", và giữ 4 giây khi chuyển bài để không giật.
+- Test độc lập: `tools/test/LyricCoreTest.java` (29 kiểm tra), `tools/test/ShapesTest.java` (62.720 khung hình, 14 kiểu x 4 cỡ màn hình). **Chưa build .jar / chưa chạy trong game.**
+
+
+## v1.7.0
+- Dynamic Island thật (`ui/DynamicIsland`, `ui/SmoothDraw`, `ui/IslandLyric`): bo góc mịn theo điểm ảnh thật, lò xo co giãn, lời chạy theo chữ đang hát.
+- Lời 3D không còn che block / đồ: mờ khi đè tâm ngắm, block đang nhìn, thanh đồ; vẽ dưới thanh đồ và HUD mod khác (tab Lời 3D > mục 6).
+- API cần xác nhận thêm khi build: `HudElementRegistry.attachElementBefore`, `VanillaHudElements.CROSSHAIR`, `MinecraftClient.crosshairTarget`, `Window.getScaleFactor`, `Matrix3x2fStack.m00/m01`.

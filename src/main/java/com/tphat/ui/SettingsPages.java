@@ -370,6 +370,7 @@ final class SettingsPages {
                     c.lyricTilt = d.lyricTilt; c.lyricUpper = d.lyricUpper; c.lyricBold = d.lyricBold; c.lyricShadow = d.lyricShadow;
                     c.lyricOutline = d.lyricOutline; c.lyricOutlineColor = d.lyricOutlineColor; c.lyricOpacity = d.lyricOpacity;
                     c.lyricSparkle = d.lyricSparkle; c.lyricSparkleAmount = d.lyricSparkleAmount; c.lyricLeadMs = d.lyricLeadMs; c.lyricWordSync = d.lyricWordSync;
+                    c.lyricChunk = d.lyricChunk; c.lyricClear = d.lyricClear; c.lyricUnderHud = d.lyricUnderHud; c.lyricAvoid = d.lyricAvoid; c.lyricEmphasis = d.lyricEmphasis; c.lyricBeat = d.lyricBeat;
                 });
         k.sec(L.t("1. CHẾ ĐỘ & 14 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 14 3D TEXT APPEAR STYLES"));
         k.cycle(Icons.LYRIC, 0xA855F7, L.t("Chế Độ Lời", "Lyrics Mode"),
@@ -470,7 +471,19 @@ final class SettingsPages {
         k.toggle(Icons.STAR, 0xF59E0B, L.t("Lấp Lánh Trên Chữ", "Text Sparkle"), () -> c.lyricSparkle, () -> c.lyricSparkle = !c.lyricSparkle);
         k.slider(Icons.STAR, 0xF59E0B, () -> L.t("Lượng Lấp Lánh", "Sparkle Amount") + " (" + String.format("%.1fx", c.lyricSparkleAmount) + ")",
                 norm(c.lyricSparkleAmount, 0.5, 3), v -> c.lyricSparkleAmount = (float) den(v, 0.5, 3));
-        k.sec(L.t("6. ĐỒNG BỘ LỜI (LỆCH NHANH / CHẬM)", "6. LYRIC SYNC (EARLIER / LATER)"));
+        k.sec(L.t("6. CHỮ THÔNG MINH", "6. SMART WORDS"));
+        k.toggle(Icons.TEXT, 0x22C55E, L.t("Gộp Chữ Ngắn, Bỏ Dấu Câu (kiểu chữ bay)", "Merge Short Words, Strip Punctuation (floating styles)"), () -> c.lyricChunk, () -> c.lyricChunk = !c.lyricChunk);
+        k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Không Đè Nhau, Tránh HUD & Tâm Ngắm", "No Overlap, Avoid HUD & Crosshair"), () -> c.lyricAvoid, () -> c.lyricAvoid = !c.lyricAvoid);
+        k.slider(Icons.FRAME, 0x22C55E, () -> L.t("Chừa Tầm Nhìn (mờ khi đè block / đồ)", "Keep View Clear (fade over blocks / items)") + " (" + Math.round(c.lyricClear * 100) + "%)",
+                norm(c.lyricClear, 0, 1), v -> c.lyricClear = (float) den(v, 0, 1));
+        k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Nằm Dưới Thanh Đồ & HUD Mod Khác", "Lyrics Under Hotbar & Other HUD"), () -> c.lyricUnderHud, () -> c.lyricUnderHud = !c.lyricUnderHud);
+        k.toggle(Icons.SPARK, 0x22C55E, L.t("Nhấn Chữ (chữ phụ nhỏ, chữ cuối vế to)", "Word Emphasis (small fillers, big clause ends)"), () -> c.lyricEmphasis, () -> c.lyricEmphasis = !c.lyricEmphasis);
+        k.slider(Icons.WAVE, 0x22C55E, () -> L.t("Nhún Theo Nhịp Bài", "Beat Bounce") + " (" + Math.round(c.lyricBeat * 100) + "%)",
+                norm(c.lyricBeat, 0, 1.5), v -> c.lyricBeat = (float) den(v, 0, 1.5));
+        k.text(() -> LyricsService.lines.isEmpty() ? "" : (LyricsService.grid.on()
+                ? L.t("Bài này: nhịp ~" + Math.round(LyricsService.grid.bpm()) + " BPM (chữ rơi vào nhịp)", "This song: beat ~" + Math.round(LyricsService.grid.bpm()) + " BPM (words snap to beat)")
+                : L.t("Bài này: chưa dò được nhịp rõ", "This song: no clear beat found")), 200);
+        k.sec(L.t("7. ĐỒNG BỘ LỜI (LỆCH NHANH / CHẬM)", "7. LYRIC SYNC (EARLIER / LATER)"));
         k.toggle(Icons.SYNC, 0x22C55E, L.t("Ưu Tiên Lời Từng Chữ Thật (NetEase)", "Prefer Real Word Timing (NetEase)"), () -> c.lyricWordSync, () -> {
             c.lyricWordSync = !c.lyricWordSync;
             LyricsService.reload(NowPlaying.track());

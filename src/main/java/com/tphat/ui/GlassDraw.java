@@ -57,6 +57,7 @@ public final class GlassDraw {
     public static void roundRect(DrawContext c, int x, int y, int w, int h, int r, int color) {
         if ((color >>> 24) == 0 || w <= 0 || h <= 0) return;
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        if (r > 0 && SmoothDraw.roundRect(c, x, y, w, h, r, color)) return; // bo góc mịn theo điểm ảnh thật
         for (int i = 0; i < r; i++) {
             int in = inset(i, r);
             c.fill(x + in, y + i, x + w - in, y + i + 1, color);
@@ -68,6 +69,7 @@ public final class GlassDraw {
     public static void roundOutline(DrawContext c, int x, int y, int w, int h, int r, int top, int bottom) {
         if (w <= 0 || h <= 0) return;
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        if (r > 0 && SmoothDraw.outline(c, x, y, w, h, r, top, bottom)) return;
         if (r == 0) {
             c.fill(x, y, x + w, y + 1, top);
             if (h > 1) c.fill(x, y + h - 1, x + w, y + h, bottom);
@@ -113,6 +115,15 @@ public final class GlassDraw {
             return;
         }
         r = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+        if (SmoothDraw.ok()) { // bản mịn: ít lớp hơn nhưng vẽ đúng điểm ảnh thật
+            for (int k = 1; k <= 3; k++)
+                roundRect(c, x - k, y - k + 2, w + 2 * k, h + 2 * k, r + k, argb((int) (17 * a * (4 - k) / 3f), 0x000000));
+            roundRect(c, x, y, w, h, r, argb((int) (62 * a), 0x000000));
+            roundRect(c, x, y, w, h, r, argb((int) (tintAlpha * a), tintRgb));
+            SmoothDraw.sheen(c, x, y, w, h, r, (int) (46 * a));
+            roundOutline(c, x, y, w, h, r, argb((int) (125 * a), 0xFFFFFF), argb((int) (38 * a), 0xFFFFFF));
+            return;
+        }
         for (int k = 1; k <= 5; k++) {
             roundRect(c, x - k, y - k + 2, w + 2 * k, h + 2 * k, r + k, argb((int) (13 * a * (6 - k) / 5f), 0x000000));
         }

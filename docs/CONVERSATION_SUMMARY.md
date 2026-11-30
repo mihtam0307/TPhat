@@ -73,3 +73,57 @@ Từ video: chữ lớn + phụ đề nhỏ (Phụ đề), chữ rải khắp kh
 - Sửa: `config/TPhatConfig` (thêm lyricShape, lyricFontIdx, lyricHue/Sat/Bri/Hue2, lyricGlowMode/GlowHue, lyricSchema; bỏ trường 2D; tự chuyển cấu hình cũ), `ui/SettingsPages` (trang Lời Nhạc 3D mới), `ui/TPhatHud` (bỏ Lời 2D, Chữ Bay dùng phông/màu mới), `ui/TPhatScreen` (nút Lời: Tắt / 3D / Bay), `ui/HudLayout`, `ui/HudStudioScreen` (bỏ khung Lời 2D), `gradle.properties` + `TPhatClient` (1.5.0)
 - Xoá: `ui/Lyric2D`
 - Kiểm tra: bố cục 12 kiểu + màu test độc lập 832.513 phép kiểm tra, 0 lỗi (nằm trong khung ở 5 cỡ màn hình, không NaN, tua bài đúng, kết quả cố định); vẽ ảnh thử từng kiểu; biên dịch so với bản gốc không phát sinh lỗi mới ngoài thiếu thư viện Minecraft. **Chưa build .jar / chưa chạy trong game.**
+
+
+## Phiên 8 (v1.6.0) — học tiếp từ LyricsFlow-1_0-1_21_11.jar + showthelyrics-2_1_1-26_3.jar, sửa viền đen
+Yêu cầu: (1) cải tiến TPhat theo 2 file jar; (2) học cách tính chữ để xuất hiện đúng lời; (3) cải tiến kiểu chữ xuất hiện giống 2 file; (4) bổ sung cái còn thiếu; (5) ảnh chụp: thỉnh thoảng 2 viền đen tự hiện trên/dưới -> sửa.
+Cách làm: không có trình dịch ngược nên đọc bytecode 2 jar (LyricTiming, FloatWords, AirLyrics, WordScatter, Motion...), giải mã hằng số rồi viết lại bằng Java của mình (không chép mã).
+- Sửa: `audio/LyricTiming` (viết lại), `audio/LyricsService` (lưới nhịp), `ui/LyricLayout.Params`, `ui/LyricShapes`, `ui/World3DLyrics`, `ui/SettingsPages`, `ui/CinematicHud`, `config/TPhatConfig` (lyricChunk/Avoid/Emphasis/Beat, cinematicBars=false, hudSchema), `gradle.properties` + `TPhatClient` (1.6.0), README
+- Nguyên nhân viền đen: `cinematic` và `cinematicBars` mặc định bật, viền tự hiện khi trời tối (13000-23000 tick) + đang phát; `isActive()` chớp tắt giữa các bài làm viền trượt vào/ra.
+- Chưa làm (có trong jar mẫu): kiểu chữ "vòng quanh có lỗ giữa" đầy đủ, nhập chữ gõ từng ký tự kiểu STL, đồng bộ với Spotify/SMTC.
+
+
+## Phiên 9 (v1.7.0) — Dynamic Island thật, lời chạy theo chữ, hết che block
+**File bạn gửi phiên này:** `TPhat-mod-source-v1_6_0.zip` (source v1.6.0), `1000093137.mp4` (video Valence: viên thuốc nhỏ trên cùng hiện lời chạy + chữ 3D trong thế giới), 8 ảnh `1000091447/48/49/50/51/52/53/56.jpg` (menu gốc Kayji Studio: Dynamic Island, Giao Diện GUI, Đang Phát, BXH, Trang Chủ, Yêu Thích, TikTok LIVE).
+**Yêu cầu:** (1) sửa lại menu và HUD giống ảnh; (2) không dùng kiểu khối vuông / texture Minecraft nữa, chuyển sang Dynamic Island thật; (3) khi hát chữ nào thì ở trên (island) có dòng chữ chạy theo chữ đó như video; (4) chữ hay che block / mod đồ -> sửa.
+
+**Đã làm**
+- `ui/SmoothDraw` (mới): bo góc khử răng cưa theo điểm ảnh thật của màn hình (góc = texture 1/4 hình tròn mod tự sinh, cạnh = fill); tự quay về cách cũ nếu lỗi.
+- `ui/GlassDraw` (sửa): `roundRect`, `roundOutline`, `glass` dùng SmoothDraw -> toàn bộ menu + HUD hết viền bậc thang, vệt sáng kính dạng gradient.
+- `ui/DynamicIsland` (mới): viên thuốc Dynamic Island thật (đen / kính / trắng), lò xo co giãn hơi nảy, bóng đổ mềm, viền phản quang, ảnh bìa trái, sóng nhạc bo tròn phải; 4 kiểu: Dynamic Island, Dynamic Lyric, Apple Notch (liền mép trên), Cover Card.
+- `ui/IslandLyric` (mới): lời chạy theo từng chữ — chữ đang hát sáng dần đúng thời gian chữ (dùng thời gian thật của NetEase nếu có, không thì LyricTiming), dòng dài tự trượt để chữ đang hát nằm giữa, mờ hai mép, dòng mới trượt lên.
+- `ui/TPhatHud` (sửa): drawBar giao cho DynamicIsland (kiểu 4 Minimal Line giữ nguyên), bỏ code vỏ kính cũ, thêm `lyricLayer()`.
+- `ui/World3DLyrics` (sửa): chữ mờ đi khi đè tâm ngắm, vùng block đang nhìn (rộng hơn khi đang nhìn block/thực thể), thanh đồ + máu, hai cột HUD mod khác.
+- `TPhatClient` (sửa): Lời 3D gắn TRƯỚC thanh đồ/tâm ngắm của game (`attachElementBefore(CROSSHAIR)`) nên nằm dưới thanh đồ và HUD mod khác.
+- `config/TPhatConfig` + `ui/SettingsPages`: thêm `lyricClear` (Chừa Tầm Nhìn, 0-100%) và `lyricUnderHud` (Chữ Nằm Dưới Thanh Đồ) ở tab Lời 3D > mục 6.
+- Phiên bản 1.7.0 (`gradle.properties`, `TPhatClient.VERSION`).
+
+**Nguyên nhân lỗi cũ**
+- Khối vuông: mọi hình vẽ bằng `fill` theo điểm ảnh GUI (to gấp 2-4 lần điểm ảnh thật) nên bo góc thành bậc thang.
+- Chữ che block/đồ: HUD của mod vẽ sau cùng (`addLast`) và Lời 3D không biết gì về tâm ngắm / thanh đồ nên đè lên mọi thứ.
+
+**Kiểm tra:** biên dịch 3 file mới + GlassDraw với stub API Minecraft, 0 lỗi (đã thử chèn lỗi cố ý để chắc trình biên dịch bắt được). World3DLyrics / TPhatHud / SettingsPages: chỉ còn lỗi do stub thiếu thư viện (Gson, Fabric), không có lỗi logic. **Chưa build .jar / chưa chạy trong game.**
+
+**Chưa làm / cần bạn xác nhận khi build**
+- Menu và HUD: đã làm mịn toàn bộ hình vẽ nhưng chưa đối chiếu từng trang với ảnh trong game thật (không chạy được Minecraft ở môi trường của Claude). Gửi ảnh chụp trang nào còn lệch để sửa tiếp.
+- Cần xác nhận API: `NativeImageBackedTexture(Supplier, NativeImage)` + `registerTexture` (SmoothDraw, giống AlbumArt), `DrawContext.drawTexture(...)` 13 tham số, `Matrix3x2fStack.m00()/m01()`, `HudElementRegistry.attachElementBefore` + `VanillaHudElements.CROSSHAIR`, `MinecraftClient.crosshairTarget`, `Window.getScaleFactor()`.
+
+## Phiên 10 (v1.7.0, sửa nhỏ) — thanh cuộn to hơn, Chữ Bay hiện từng chữ, đối chiếu video
+**File bạn gửi:** `TPhat-mod-source-v1_7_0 (1).zip`, 9 video `1000093129/30/31/32/33/36/37/38/40.mp4` (140 là video mới: ValenceMod).
+**Yêu cầu:** (1) thanh kéo xuống to ra cho dễ kéo; (2) xem trong mod đã có các dạng chữ như video chưa; (3) sửa Chữ Bay: đang chạy hết nguyên câu một lần, muốn hiện từng chữ kiểu 3D.
+
+**Đã làm**
+- `ui/TPhatScreen`: thanh cuộn rộng 6 (cũ 2), con trượt cao tối thiểu 24 (cũ 14), có rãnh mờ; rê chuột/kéo thì nở thành 8 và sáng hơn; **kéo được bằng chuột** (cũ chỉ lăn chuột), bấm vào rãnh thì nhảy tới đó. Áp dụng cho nội dung, Cài Đặt và sidebar.
+- `ui/TPhatHud` (Chữ Bay): thả TỪNG CHỮ đúng lúc hát (thời gian chữ thật nếu có, không thì LyricTiming như Lời 3D; dùng Lệch lời, Gộp chữ ngắn, Viết HOA, In đậm, Thời gian hiện); bỏ giới hạn 6 chữ; chữ lao từ phía camera tới (to → nhỏ, lệch ngoài → vào chỗ), nghiêng + bẹp ngang như mặt chữ quay trong không gian (giống video 140), lùi xa + mờ khi biến mất; chọn chỗ không đè chữ vừa hiện và tránh tâm ngắm; tua bài không thả cả loạt.
+- Nguyên nhân lỗi Chữ Bay: `spawn()` thả hết chữ của dòng ngay khi sang dòng mới, mỗi chữ chỉ cách 90ms → nhìn như cả câu bay ra một lúc; không dùng thời gian từng chữ.
+
+**Đối chiếu video:** 129–138 đã có (Trời/Phụ đề, Rải rác, Quanh người, Dải cong, Lao tới, phông pixel + quầng sáng, Dynamic Lyric). Video 140 (Valence: từng chữ rải trong không gian, nghiêng phối cảnh, lao tới) trước chỉ có một phần (Rải rác + Lao tới) → nay Chữ Bay làm đúng kiểu này.
+
+**Kiểm tra:** test mô phỏng 13/13 đạt (mỗi khung thả tối đa 1 chữ, chữ hiện trễ tối đa 68ms so với lúc hát, tua giữa câu chỉ thả 1 chữ, kéo thanh cuộn luôn trong [0, max], kéo xuống đáy = cuộn hết). Biên dịch 2 file: chỉ còn lỗi thiếu thư viện Minecraft/Fabric như trước, không có lỗi mới. **Chưa build .jar / chưa chạy trong game.**
+
+### Phiên 10 (tiếp) — thêm kiểu "Bay 3D" vào Lời 3D
+Yêu cầu: kiểu chữ của video 140 thành một kiểu riêng trong danh sách Lời 3D (trước chỉ có ở chế độ Lời: Bay).
+- `ui/LyricShapes`: kiểu thứ 15 **Bay 3D / Fly 3D** (`FLY3D = 14`, `COUNT = 15`): từng chữ hiện đúng lúc hát, chỗ dừng cố định không đè nhau + tránh tâm ngắm, lao từ phía camera tới, nghiêng + bẹp ngang theo phía màn hình, lùi xa + mờ khi hết giờ; có trong gộp chữ, nhún nhịp, tránh HUD. Thêm `Piece.squash`.
+- `ui/World3DLyrics`: `drawText` nhân bề ngang theo `squash` (mặc định 1, kiểu khác không đổi).
+- Trang Cài Đặt > Lời Nhạc 3D tự hiện nút mới (lưới 3 cột, 5 hàng).
+- Test `tools/test/ShapesTest` (cả 15 kiểu, 67.200 khung): 0 NaN, 0 ra ngoài màn hình, kết quả cố định; Bay 3D 0 lần đè tâm ngắm, 0 lần vào vùng HUD. PASS 10/10. Biên dịch: không có lỗi mới. Chưa chạy trong game.

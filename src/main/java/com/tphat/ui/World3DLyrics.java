@@ -8,6 +8,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.text.Text;
 
 import java.text.Normalizer;
@@ -34,6 +35,8 @@ public final class World3DLyrics {
     private long cacheStart, cacheEnd;
     private boolean cacheUpper;
     private double cacheRate;
+    private boolean cacheChunk;
+    private LyricTiming.Grid cacheGrid;
 
     /** Bề rộng chữ (cỡ 1) theo phông; đo bằng TextRenderer khá tốn nên nhớ lại. */
     private final Map<String, Float> widthCache = new HashMap<>();
@@ -41,7 +44,7 @@ public final class World3DLyrics {
 
     // vị trí phát ngoại suy giữa hai lần AudioEngine cập nhật
     private long lastPos = -1, lastPosNs;
-    private float smYaw, smPitch, nightF;
+    private float smYaw, smPitch, nightF, aimF;
     private boolean camInit;
     private Track lastTrack;
 
@@ -117,16 +120,20 @@ public final class World3DLyrics {
         return a;
     }
 
-    private void refreshLine(int idx, boolean upper) {
+    private void refreshLine(int idx, boolean upper, boolean chunk) {
         List<LyricsService.Line> ls = LyricsService.lines;
         long off = LyricsService.offsetMs;
         double rate = LyricsService.rate;
-        if (idx == cacheIdx && off == cacheOffset && ls.size() == cacheLines && upper == cacheUpper && rate == cacheRate) return;
+        LyricTiming.Grid grid = LyricsService.grid;
+        if (idx == cacheIdx && off == cacheOffset && ls.size() == cacheLines && upper == cacheUpper && rate == cacheRate
+                && chunk == cacheChunk && grid == cacheGrid) return;
         cacheIdx = idx;
         cacheOffset = off;
         cacheLines = ls.size();
         cacheUpper = upper;
         cacheRate = rate;
+        cacheChunk = chunk;
+        cacheGrid = grid;
         if (idx < 0 || idx >= ls.size()) {
             cacheWords = new LyricTiming.Word[0];
             return;
@@ -147,8 +154,9 @@ public final class World3DLyrics {
             // NFC: dấu tiếng Việt viết rời (NFD) sẽ thành một ký tự, tránh vỡ chữ khi tách từng ký tự
             String text = Normalizer.normalize(ln.text(), Normalizer.Form.NFC);
             if (upper) text = text.toUpperCase(Locale.ROOT);
-            cacheWords = LyricTiming.split(text, start, next, rate);
+            cacheWords = LyricTiming.split(text, start, next, rate, grid.shifted(-off));
         }
+        if (chunk) cacheWords = LyricTiming.chunks(cacheWords); // kiểu chữ bay: bỏ dấu câu, gộp chữ ngắn
         cacheStart = start;
         cacheEnd = next > start ? next : (cacheWords.length > 0 ? cacheWords[cacheWords.length - 1].endMs() : start);
     }
@@ -167,20 +175,27 @@ public final class World3DLyrics {
         // vị trí phát thật (ms) + độ hiện sớm: chữ lên trước một chút để mắt kịp đọc
         long real = extrapolate(posMs, playing, nowNs) + cfg.lyricLeadMs;
         int idx = LyricsService.indexAt(real);
-        refreshLine(idx, cfg.lyricUpper);
+        refreshLine(idx, cfg.lyricUpper, cfg.lyricChunk && LyricShapes.chunked(cfg.lyricShape));
         if (cacheWords.length == 0) return;
 
         updateSway(mc, tickDelta, dt, sw);
-        applyParams(cfg);
+        applyParams(cfg, sh);
         nightF = Anim.smooth(nightF, CinematicHud.isNight(mc) ? 1f : 0f, dt, 2f);
+        // nhịp bài (dò từ mốc lời): chữ nhún + quầng sáng đập đúng tiếng trống
+        float beat = cfg.lyricBeat > 0.01f ? LyricsService.grid.shifted(-LyricsService.offsetMs).pulse(real) : 0f;
+        params.beat = beat;
+        params.beatAmt = 0.07f * cfg.lyricBeat;
 
         final int font = cfg.lyricFontIdx;
         final boolean bold = cfg.lyricBold;
         List<LyricShapes.Piece> pcs = LyricShapes.compute(cfg.lyricShape, cacheWords, s -> width(tr, s, font, bold),
                 real, cacheEnd, cacheIdx, params, sw, sh);
-        float glow = cfg.lyricGlow * (0.6f + 0.9f * nightF) + (cfg.lyricStyle == 1 ? 0.3f : 0f);
+        float glow = cfg.lyricGlow * (0.6f + 0.9f * nightF) + (cfg.lyricStyle == 1 ? 0.3f : 0f) + 0.4f * beat * cfg.lyricBeat * cfg.lyricGlow;
         LyricColors.Spec sp = spec(cfg, t);
-        drawPieces(ctx, tr, pcs, font, sp, glow, nowNs / 1_000_000L, cfg);
+        boolean aim = mc.crosshairTarget != null && mc.crosshairTarget.getType() != HitResult.Type.MISS; // đang nhìn block / thực thể
+        aimF = Anim.smooth(aimF, aim ? 1f : 0f, dt, 8f);
+        Protect pr = cfg.lyricClear > 0.01f ? new Protect(sw, sh, Math.min(1f, cfg.lyricClear), aimF) : null;
+        drawPieces(ctx, tr, pcs, font, sp, glow, nowNs / 1_000_000L, cfg, pr);
         if (cfg.lyricNotes) {
             for (LyricLayout.Item it : LyricLayout.notes(cacheStart, real, cacheIdx, params.lifeMs, params, sw, sh)) {
                 int rgb = LyricColors.text(sp, cacheIdx, 3 + (int) (it.x) % 3, 0.5f, nowNs / 1_000_000L);
@@ -190,7 +205,22 @@ public final class World3DLyrics {
         }
     }
 
-    private void applyParams(TPhatConfig cfg) {
+    private void applyParams(TPhatConfig cfg, int sh) {
+        params.avoid = cfg.lyricAvoid;
+        params.emphasize = cfg.lyricEmphasis;
+        // vùng cấm: Dynamic Island ở trên (cao hơn khi mở rộng), thanh đồ + thanh máu ở dưới, tâm ngắm ở giữa
+        float top = 0f;
+        if (cfg.islandEnabled && cfg.barKind != 5) {
+            TPhatConfig.HudBox b = HudLayout.box(cfg, HudLayout.ISLAND);
+            if (b.on) {
+                float half = HudLayout.SIZE[0][1] * Math.max(0.4f, Math.min(2.5f, b.scale)) * Math.max(0.5f, cfg.islandScale) * 0.5f * 1.6f;
+                top = Math.max(0f, b.fy * sh + cfg.islandOffsetY + half + 6f);
+            }
+        }
+        params.safeTop = Math.min(top, sh * 0.3f);
+        params.safeBottom = Math.min(54f, sh * 0.2f);
+        params.holeHalfW = 26f;
+        params.holeHalfH = 16f;
         params.posY = cfg.lyricY;
         params.offX = cfg.lyricX;
         params.scale = cfg.lyricScale;
@@ -215,8 +245,13 @@ public final class World3DLyrics {
         if (cfg.lyricUpper) line = line.toUpperCase(Locale.ROOT);
         long loop = 6500, startMs = 700, nextMs = 5600;
         LyricTiming.Word[] ws = LyricTiming.split(line, startMs, nextMs);
+        if (cfg.lyricChunk && LyricShapes.chunked(cfg.lyricShape)) ws = LyricTiming.chunks(ws);
         long pos = (nowNs / 1_000_000L) % loop;
         LyricLayout.Params pp = new LyricLayout.Params();
+        pp.avoid = cfg.lyricAvoid;
+        pp.emphasize = cfg.lyricEmphasis;
+        pp.beat = cfg.lyricBeat > 0.01f ? new LyricTiming.Grid(500, 0, 1f).pulse(pos) : 0f; // xem trước: nhịp mẫu 120 BPM
+        pp.beatAmt = 0.07f * cfg.lyricBeat;
         pp.posY = Math.max(0.05f, Math.min(0.25f, cfg.lyricY * 0.7f));
         pp.offX = cfg.lyricX;
         pp.scale = cfg.lyricScale * 0.9f;
@@ -236,9 +271,36 @@ public final class World3DLyrics {
         m.pushMatrix();
         m.translate(x, y + (h - vh * k) / 2f);
         m.scale(k, k);
-        drawPieces(ctx, tr, pcs, font, spec(cfg, t), cfg.lyricGlow * 0.9f, nowNs / 1_000_000L, cfg);
+        drawPieces(ctx, tr, pcs, font, spec(cfg, t), cfg.lyricGlow * 0.9f, nowNs / 1_000_000L, cfg, null);
         m.popMatrix();
         ctx.disableScissor();
+    }
+
+
+    /** Màn hình + mức chừa trống + mức đang nhìn vào block (0..1), dùng để làm mờ chữ đè lên thứ người chơi cần thấy. */
+    private record Protect(int sw, int sh, float clear, float aim) {}
+
+    /** Phần trăm hai hình chữ nhật chồng nhau, tính theo chữ hoặc theo vùng cấm (lấy cái lớn hơn), 0..1. */
+    private static float overlap(float px, float py, float hw, float hh, float bx, float by, float bhw, float bhh) {
+        float ox = Math.min(px + hw, bx + bhw) - Math.max(px - hw, bx - bhw);
+        float oy = Math.min(py + hh, by + bhh) - Math.max(py - hh, by - bhh);
+        if (ox <= 0f || oy <= 0f) return 0f;
+        float a = ox * oy;
+        return Math.min(1f, Math.max(a / (4f * hw * hh) * 1.6f, a / (4f * bhw * bhh)));
+    }
+
+    /**
+     * Hệ số độ mờ (0.15..1) của một chữ: mờ khi đè lên tâm ngắm, vùng block đang nhìn (rộng hơn khi đang nhìn vào block
+     * hoặc thực thể), thanh đồ + máu + thức ăn ở dưới giữa, và hai cột HUD ở hai bên dưới (đồ / giáp / hiệu ứng của mod khác).
+     */
+    private static float fade(LyricShapes.Piece pc, Protect pr) {
+        float hw = Math.max(8f, pc.halfW), hh = Math.max(6f, pc.halfH);
+        float cx = pr.sw / 2f, cy = pr.sh / 2f;
+        float f = overlap(pc.x, pc.y, hw, hh, cx, cy, Anim.lerp(34f, 120f, pr.aim), Anim.lerp(24f, 72f, pr.aim)) * (0.6f + 0.4f * pr.aim);
+        f = Math.max(f, overlap(pc.x, pc.y, hw, hh, cx, pr.sh - 30f, 100f, 32f));
+        f = Math.max(f, overlap(pc.x, pc.y, hw, hh, 36f, pr.sh * 0.72f, 38f, pr.sh * 0.3f) * 0.9f);
+        f = Math.max(f, overlap(pc.x, pc.y, hw, hh, pr.sw - 40f, pr.sh - 30f, 44f, 32f) * 0.9f);
+        return Math.max(0.15f, 1f - pr.clear * f * 0.9f);
     }
 
     /** Kiểu vẽ chung của một lượt (viền, bóng). */
@@ -247,7 +309,7 @@ public final class World3DLyrics {
     private static final Look NO_LOOK = new Look(false, 0, 0);
 
     private void drawPieces(DrawContext ctx, TextRenderer tr, List<LyricShapes.Piece> pcs, int font,
-                            LyricColors.Spec sp, float glow, long nowMs, TPhatConfig cfg) {
+                            LyricColors.Spec sp, float glow, long nowMs, TPhatConfig cfg, Protect pr) {
         boolean letters = false;
         for (LyricShapes.Piece pc : pcs) if (pc.letterFx != 0 && pc.text.length() > 1) { letters = true; break; }
         // nhiều mảnh (chữ theo từng ký tự / từng chữ cái) thì giảm số lần vẽ quầng sáng để giữ FPS
@@ -259,7 +321,7 @@ public final class World3DLyrics {
         for (int pass = 0; pass < 2; pass++) {
             for (LyricShapes.Piece pc : pcs) {
                 if (pc.main != (pass == 1)) continue;
-                int alpha = Math.round(255 * pc.alpha * op);
+                int alpha = Math.round(255 * pc.alpha * op * (pr == null ? 1f : fade(pc, pr)));
                 if (alpha < 6) continue; // alpha < 4 bị Minecraft vẽ đục hoàn toàn
                 int rgb = LyricColors.text(sp, cacheIdx, pc.word, pc.t, nowMs);
                 int gRgb = LyricColors.glow(sp, rgb);
@@ -267,8 +329,10 @@ public final class World3DLyrics {
                 if (pc.letterFx != 0 && pc.text.length() > 1) {
                     drawLetters(ctx, tr, pc, font, bold, alpha, rgb, gRgb, g, dirs, rings, lk);
                 } else {
+                    squash = pc.squash > 0.05f ? pc.squash : 1f; // Bay 3D: mặt chữ quay nghiêng
                     drawText(ctx, tr, LyricFont.of(pc.text, font, bold), (int) width(tr, pc.text, font, bold), pc.x, pc.y, pc.scale, pc.rot,
                             alpha, rgb, gRgb, g, dirs, rings, 0f, 0f, lk);
+                    squash = 1f;
                 }
                 if (cfg.lyricSparkle) sparkles(ctx, tr, pc, width(tr, pc.text, font, bold), alpha, cfg.lyricSparkleAmount, nowMs);
             }
@@ -344,13 +408,16 @@ public final class World3DLyrics {
         return (x & 0xFFFFFF) / (float) 0x1000000;
     }
 
+    /** Hệ số bẹp ngang cho lần vẽ drawText hiện tại (1 = bình thường). */
+    private float squash = 1f;
+
     private void drawText(DrawContext ctx, TextRenderer tr, Text text, int tw, float x, float y, float scale, float rot,
                           int alpha, int rgb, int glowRgb, float glow, int dirs, int rings, float ox, float oy, Look lk) {
         var m = ctx.getMatrices();
         m.pushMatrix();
         m.translate(x, y);
         if (rot != 0f) m.rotate(rot);
-        m.scale(scale, scale);
+        m.scale(scale * squash, scale);
         if (ox != 0f || oy != 0f) m.translate(ox, oy); // lệch riêng trong hệ toạ độ chữ (từng chữ cái)
         int x0 = -tw / 2, y0 = -4;
         if (glow > 0.01f) { // quầng sáng mềm: một hoặc hai vòng lệch quanh chữ, mờ dần ra ngoài

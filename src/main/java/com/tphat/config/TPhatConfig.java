@@ -77,13 +77,21 @@ public final class TPhatConfig {
     public float lyricSparkleAmount = 1f; // 0.5-3
     public int lyricLeadMs = 120;       // chữ hiện sớm hơn lúc hát chừng này (ms), bù độ trễ hiển thị
     public boolean lyricWordSync = true; // ưu tiên lời có thời gian từng chữ thật (NetEase) khi bài có
+    // ---- v1.6.1: chữ thông minh (học theo LyricsFlow / ShowTheLyrics) ----
+    public boolean lyricChunk = true;    // kiểu chữ bay: bỏ dấu câu, gộp chữ ngắn với chữ sau thành cụm
+    public boolean lyricAvoid = true;    // chữ bay không đè nhau, tránh Dynamic Island / thanh đồ / tâm ngắm
+    public boolean lyricEmphasis = true; // chữ phụ (và, mà, the...) nhỏ lại, chữ nhấn cuối vế to ra
+    public float lyricClear = 0.8f;      // v1.7.0: 0 tắt .. 1: chữ mờ đi khi đè lên tâm ngắm / block đang nhìn / thanh đồ / HUD mod khác
+    public boolean lyricUnderHud = true; // v1.7.0: vẽ Lời 3D DƯỚI thanh đồ, thanh máu và HUD của mod khác (không đè lên đồ)
+    public float lyricBeat = 0.6f;       // 0 tắt .. 1.5: chữ nhún / quầng sáng đập theo nhịp bài (dò từ mốc lời)
 
     // ---- HUD ----
     public float islandScale = 1f;
     public int islandOffsetY = 0;
     public boolean cinematic = true;
     public boolean cinematicAlways = false;
-    public boolean cinematicBars = true;
+    public boolean cinematicBars = false; // v1.6.1: tắt mặc định (viền đen trên/dưới tự hiện ban đêm làm người chơi khó chịu)
+    public int hudSchema = 0;             // phiên bản cấu hình HUD (chuyển đổi bản cũ)
     public boolean mascot = true;
     public int mascotType = 0;          // 0 mèo, 1 gấu trúc, 2 cáo
     public boolean pet = true;
@@ -286,6 +294,11 @@ public final class TPhatConfig {
             if (inst.ytCookie == null) inst.ytCookie = "";
             if (inst.ytName == null) inst.ytName = "";
             if (inst.lang == null) inst.lang = "vi";
+            if (inst.hudSchema < 1) { // v1.6.1: bản cũ bật viền điện ảnh sẵn -> tắt, ai cần thì bật lại ở Cài Đặt > HUD
+                inst.cinematicBars = false;
+                inst.hudSchema = 1;
+                save();
+            }
             if (inst.lyricSchema < 1) { // bản cũ có Lời 2D: 2 và 3 -> Lời 3D, 4 (Chữ Bay) -> 2
                 if (inst.lyricMode == 2 || inst.lyricMode == 3) inst.lyricMode = 1;
                 else if (inst.lyricMode == 4) inst.lyricMode = 2;

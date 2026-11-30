@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.gui.screen.GameMenuScreen;
@@ -32,7 +33,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class TPhatClient implements ClientModInitializer {
     public static final String MOD_ID = "tphat";
-    public static final String VERSION = "1.5.0";
+    public static final String VERSION = "1.7.0";
     private static KeyBinding openKey, pauseKey, nextKey, prevKey;
     private static final Companion CHAT_PET = new Companion();
     private static long lastChatNs;
@@ -90,6 +91,9 @@ public class TPhatClient implements ClientModInitializer {
 
         ToolsService.check(); // biết sớm máy có ffmpeg không (tuỳ chọn)
 
-        HudElementRegistry.addLast(Identifier.of(MOD_ID, "hud"), new TPhatHud());
+        TPhatHud hud = new TPhatHud();
+        // Lời 3D nằm dưới thanh đồ / tâm ngắm / HUD mod khác; phần còn lại của HUD vẫn vẽ sau cùng
+        HudElementRegistry.attachElementBefore(VanillaHudElements.CROSSHAIR, Identifier.of(MOD_ID, "lyrics"), hud.lyricLayer());
+        HudElementRegistry.addLast(Identifier.of(MOD_ID, "hud"), hud);
     }
 }

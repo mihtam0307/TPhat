@@ -38,6 +38,8 @@ public final class LyricsService {
     public static volatile long offsetMs = 0;
     /** Tốc độ hát của bài (âm tiết/giây), đo từ các dòng lời; dùng để ước lượng thời gian từng chữ. */
     public static volatile double rate = LyricTiming.DEFAULT_RATE;
+    /** Lưới nhịp của bài (dò từ mốc các dòng lời, thời gian gốc của lời chưa trừ lệch); NONE nếu không có nhịp rõ. */
+    public static volatile LyricTiming.Grid grid = LyricTiming.Grid.NONE;
     /** Bài đang có lời với thời gian từng chữ thật (không phải ước lượng). */
     public static volatile boolean wordSynced = false;
 
@@ -57,6 +59,7 @@ public final class LyricsService {
         lines = List.of();
         offsetMs = 0;
         rate = LyricTiming.DEFAULT_RATE;
+        grid = LyricTiming.Grid.NONE;
         wordSynced = false;
         if (t == null) {
             status = "";
@@ -68,6 +71,7 @@ public final class LyricsService {
                 List<Line> res = fetch(t);
                 if (my != seq) return;
                 rate = songRate(res);
+                grid = beatGrid(res);
                 wordSynced = hasWords(res);
                 lines = res;
                 status = res.isEmpty() ? "Không có lời đồng bộ cho bài này" : "";
@@ -333,7 +337,18 @@ public final class LyricsService {
         return n > 0 && n >= ls.size() / 2;
     }
 
-    /** Tốc độ hát của bài (âm tiết/giây) đo từ danh sách dòng. */
+    /** Lưới nhịp của bài dò từ mốc bắt đầu các dòng. */
+    static LyricTiming.Grid beatGrid(List<Line> ls) {
+        long[] st = new long[ls.size()];
+        String[] tx = new String[ls.size()];
+        for (int i = 0; i < st.length; i++) {
+            st[i] = ls.get(i).ms();
+            tx[i] = ls.get(i).text();
+        }
+        return LyricTiming.detectBeat(st, tx);
+    }
+
+    /** Tốc độ hát của bài (trọng số/giây) đo từ danh sách dòng. */
     static double songRate(List<Line> ls) {
         long[] st = new long[ls.size()];
         String[] tx = new String[ls.size()];

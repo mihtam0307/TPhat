@@ -27,6 +27,12 @@ public final class LyricLayout {
         public float idleSpeed = 1f, idleStrength = 1f;
         public float tilt = 0f;         // độ nghiêng dòng (độ) cho kiểu Một dòng
         public float swayX = 0, swayY = 0; // lệch mềm theo xoay đầu (px, trước hệ số chiều sâu)
+        // ---- v1.6.1 (học theo LyricsFlow / ShowTheLyrics)
+        public boolean avoid = false;   // chữ bay tự do không đè nhau, tránh HUD trên/dưới và tâm ngắm
+        public float safeTop = 0, safeBottom = 0; // vùng cấm ở mép trên / dưới màn hình (px GUI)
+        public float holeHalfW = 0, holeHalfH = 0; // vùng cấm quanh tâm ngắm (nửa rộng / nửa cao, px GUI)
+        public boolean emphasize = false; // chữ phụ (và, mà, the...) nhỏ lại, chữ nhấn cuối vế to ra
+        public float beat = 0, beatAmt = 0; // xung nhịp 0..1 (từ lưới nhịp của bài) và cường độ nhún
     }
 
     public static final class Item {
