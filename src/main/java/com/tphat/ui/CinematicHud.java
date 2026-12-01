@@ -1,15 +1,13 @@
 package com.tphat.ui;
 
 import com.tphat.audio.AudioEngine;
-import com.tphat.audio.LyricsService;
 import com.tphat.config.TPhatConfig;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
 /**
- * Cinematic Night HUD: khi chơi ban đêm (hoặc luôn bật) -> tối góc và lời nhạc lớn kiểu karaoke
- * (phần đã hát sáng dần theo thời gian). Viền điện ảnh đen trên/dưới chỉ hiện khi người chơi tự bật
+ * Cinematic Night HUD: khi chơi ban đêm (hoặc luôn bật) -> tối góc nhẹ. Không còn vẽ chữ lời 2D. Viền điện ảnh đen trên/dưới chỉ hiện khi người chơi tự bật
  * "Viền Điện Ảnh" (v1.6.1: mặc định tắt, trước đó tự hiện mỗi khi trời tối).
  */
 public final class CinematicHud {
@@ -52,36 +50,6 @@ public final class CinematicHud {
             c.fill(i, 0, i + 2, sh, GlassDraw.argb(a, 0x000000));
             c.fill(sw - i - 2, 0, sw - i, sh, GlassDraw.argb(a, 0x000000));
         }
-
-        String line = LyricsService.textAt(en.position());
-        if (line == null || line.isBlank()) return;
-        float prog = LyricsService.progressAt(en.position());
-        float scale = 1.6f;
-        int maxW = (int) ((sw - 40) / scale);
-        if (tr.getWidth(line) > maxW) line = tr.trimToWidth(line, maxW - 6) + "\u2026";
-        int lw = tr.getWidth(line);
-        int done = Math.round(lw * prog);
-        int yPos = cfg.cinematicBars ? sh - (int) (sh * 0.075f) - 70 : sh - 78;
-        var m = c.getMatrices();
-        int x0 = -lw / 2;
-        int base = GlassDraw.argb((int) (120 * e), 0xD8D8E8);
-        int lit = GlassDraw.argb((int) (255 * e), 0xFFFFFF);
-        m.pushMatrix();
-        m.translate(sw / 2f, yPos);
-        m.scale(scale, scale);
-        c.drawText(tr, line, x0, 0, base, true);
-        m.popMatrix();
-        if (done > 0) {
-            // phần đã hát: scissor đặt ngoài phép scale (toạ độ màn hình)
-            int sx0 = (int) (sw / 2f + x0 * scale) - 1;
-            int sx1 = (int) (sw / 2f + (x0 + done) * scale);
-            c.enableScissor(sx0, yPos - 4, sx1, yPos + (int) (12 * scale));
-            m.pushMatrix();
-            m.translate(sw / 2f, yPos);
-            m.scale(scale, scale);
-            c.drawText(tr, line, x0, 0, lit, true);
-            m.popMatrix();
-            c.disableScissor();
-        }
+        // v1.7.1: đã gỡ hẳn dòng lời 2D (karaoke) ở dưới màn hình; lời chỉ hiện ở Lời 3D / Chữ Bay / Dynamic Island
     }
 }

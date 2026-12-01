@@ -69,6 +69,8 @@ public final class TPhatConfig {
     public float lyricTilt = 0f;        // độ nghiêng dòng (độ) cho kiểu Một dòng, -15..15
     public boolean lyricUpper = false;  // viết HOA toàn bộ
     public boolean lyricBold = false;   // in đậm
+    public boolean lyricReflect = false; // bóng phản chiếu mờ dưới chữ
+    public int lyricExtrude = 0;        // chữ khối có độ dày: 0 tắt, 1 vừa, 2 dày
     public boolean lyricShadow = false; // đổ bóng chữ (khi quầng sáng bật thì quầng sáng thay bóng)
     public int lyricOutline = 0;        // viền chữ: 0 tắt, 1 mảnh, 2 dày
     public int lyricOutlineColor = 0;   // màu viền: 0 đen, 1 trắng, 2 theo màu quầng sáng

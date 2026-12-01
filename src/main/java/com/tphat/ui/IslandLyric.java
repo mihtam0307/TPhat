@@ -109,12 +109,12 @@ final class IslandLyric {
         for (int k = 0; k < n; k++) {
             txt[k] = ws[k].text().strip();
             if (k > 0) sb.append(' ');
-            x0[k] = k == 0 ? 0f : tr.getWidth(UiFont.ui(sb.toString()));
-            wd[k] = Math.max(1, tr.getWidth(UiFont.ui(txt[k])));
+            x0[k] = k == 0 ? 0f : UiFont.w(tr, sb.toString());
+            wd[k] = Math.max(1, UiFont.w(tr, txt[k]));
             sb.append(txt[k]);
         }
         full = sb.toString();
-        total = n == 0 ? 0 : tr.getWidth(UiFont.ui(full));
+        total = n == 0 ? 0 : UiFont.w(tr, full);
     }
 
     /**
@@ -141,13 +141,13 @@ final class IslandLyric {
         float a = alpha * (0.35f + 0.65f * born);
         int sx = Math.round(ax - scroll);
         int y = ay + lift;
-        Text line = UiFont.ui(full);
+        String line = full;
         c.enableScissor(ax, ay - 3, ax + aw, ay + 12);
-        c.drawText(tr, line, sx, y, GlassDraw.argb((int) (255 * a * 0.42f), rgb), false);
+        UiFont.draw(c, tr, line, sx, y, GlassDraw.argb((int) (255 * a * 0.42f), rgb), false);
         int clipX = Math.max(ax, Math.min(ax + aw, Math.round(ax - scroll + cut)));
         if (clipX > ax) {
             c.enableScissor(ax, ay - 3, clipX, ay + 12);
-            c.drawText(tr, line, sx, y, GlassDraw.argb((int) (255 * a), rgb), false);
+            UiFont.draw(c, tr, line, sx, y, GlassDraw.argb((int) (255 * a), rgb), false);
             c.disableScissor();
         }
         c.disableScissor();

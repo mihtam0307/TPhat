@@ -22,14 +22,20 @@ public final class LyricFont {
             "tphat:lf_crimson_italic", "tphat:lf_lora_bolditalic", "tphat:lf_plexserif", "tphat:lf_tektur",
             "tphat:lf_jura", "tphat:lf_arsenalsc", "tphat:lf_jbmono", "tphat:lf_nationalpark",
             "minecraft:default", "minecraft:uniform", "minecraft:alt", "minecraft:illageralt",
-            "tphat:lf_pacifico", "tphat:lf_lobster"}; // thêm sau cùng để không làm lệch phông đã lưu trong cấu hình cũ
+            "tphat:lf_pacifico", "tphat:lf_lobster",
+            "tphat:g_poppins", "tphat:g_comfortaa", "tphat:g_quicksand", "tphat:g_montserratb", "tphat:g_playfairb",
+            "tphat:g_fredoka", "tphat:g_righteous", "tphat:g_bebas", "tphat:g_outfit", "tphat:g_courgette",
+            "tphat:g_kaushan", "tphat:g_yellowtail"}; // thêm sau cùng để không làm lệch phông đã lưu trong cấu hình cũ
     public static final String[] NAMES = {
             "SF (Inter)", "Montserrat", "Roboto", "Lora (có chân)",
             "Work Sans Đậm", "Bricolage Đậm", "Big Shoulders (hẹp)", "Smooch Sans (hẹp)",
             "Crimson Nghiêng", "Lora Nghiêng Đậm", "Plex Serif Đậm", "Tektur (công nghệ)",
             "Jura (viễn tưởng)", "Arsenal (chữ hoa nhỏ)", "JetBrains Mono", "National Park",
             "Minecraft (pixel)", "Minecraft Uniform", "Galactic (bàn phù phép)", "Illager (rune)",
-            "Pacifico (viết tay)", "Lobster (thư pháp)"};
+            "Pacifico (viết tay)", "Lobster (thư pháp)",
+            "Poppins (LyricsFlow)", "Comfortaa (bo tròn)", "Quicksand (bo tròn)", "Montserrat Đậm", "Playfair Đậm (có chân)",
+            "Fredoka (tròn dày)", "Righteous", "Bebas (chữ hoa hẹp)", "Outfit Đậm", "Courgette (viết tay)",
+            "Kaushan (cọ)", "Yellowtail (cổ điển)"};
     /** Phông không đọc được tiếng Việt (chữ biến thành ký hiệu): chỉ để trang trí. */
     public static boolean isRune(int font) {
         int f = Math.floorMod(font, IDS.length);
@@ -37,6 +43,20 @@ public final class LyricFont {
     }
 
     private static final Map<String, Text> CACHE = new HashMap<>();
+
+    /** Phông ảnh nướng sẵn (vẽ bằng GlyphText); null với phông Minecraft hoặc khi ảnh lỗi. */
+    static GlyphFont glyph(int font) {
+        String id = IDS[Math.floorMod(font, IDS.length)];
+        if (!id.startsWith("tphat:")) return null;
+        GlyphFont g = GlyphFont.get(id.substring(6));
+        return g != null && g.usable() ? g : null;
+    }
+
+    /** Vị trí của phông trong danh sách (0 nếu không thấy). */
+    public static int indexOf(String id) {
+        for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return i;
+        return 0;
+    }
 
     public static int count() {
         return IDS.length;
@@ -56,7 +76,7 @@ public final class LyricFont {
         if (t == null) {
             JsonObject o = new JsonObject();
             o.addProperty("text", s);
-            o.addProperty("font", IDS[f]);
+            o.addProperty("font", IDS[f].startsWith("tphat:g_") ? "tphat:lyric" : IDS[f]); // phông g_* chỉ có bản ảnh; đường cũ dùng tạm Montserrat
             if (bold) o.addProperty("bold", true);
             t = TextCodecs.CODEC.parse(JsonOps.INSTANCE, o).result().orElse(Text.literal(s));
             CACHE.put(key, t);

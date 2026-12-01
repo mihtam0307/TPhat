@@ -119,11 +119,11 @@ public class TPhatScreen extends Screen {
     static int col(float a, int rgb, int alpha) { return GlassDraw.argb((int) (alpha * a), rgb); }
     int white(float a, int alpha) { return col(a, 0xFFFFFF, (int) (alpha * Math.max(0.5f, cfg.textBright))); }
 
-    int tw(String s) { return textRenderer.getWidth(UiFont.ui(s)); }
-    int twb(String s) { return textRenderer.getWidth(UiFont.uiBold(s)); }
+    int tw(String s) { return UiFont.w(textRenderer, s); }
+    int twb(String s) { return UiFont.wb(textRenderer, s); }
 
-    void txt(DrawContext c, String s, int x, int y, int color) { c.drawText(textRenderer, UiFont.ui(s), x, y, color, false); }
-    void bold(DrawContext c, String s, int x, int y, int color) { c.drawText(textRenderer, UiFont.uiBold(s), x, y, color, false); }
+    void txt(DrawContext c, String s, int x, int y, int color) { UiFont.draw(c, textRenderer, s, x, y, color, false); }
+    void bold(DrawContext c, String s, int x, int y, int color) { UiFont.drawBold(c, textRenderer, s, x, y, color, false); }
 
     /** Chữ nhỏ (75%) cho nhãn mục, phụ đề. */
     void small(DrawContext c, String s, int x, int y, int color) {
@@ -131,7 +131,7 @@ public class TPhatScreen extends Screen {
         m.pushMatrix();
         m.translate(x, y);
         m.scale(0.75f, 0.75f);
-        c.drawText(textRenderer, UiFont.ui(s), 0, 0, color, false);
+        UiFont.draw(c, textRenderer, s, 0, 0, color, false);
         m.popMatrix();
     }
 
@@ -972,7 +972,7 @@ public class TPhatScreen extends Screen {
             m.pushMatrix();
             m.translate(tx, yy + 3);
             m.scale(1.3f, 1.3f);
-            c.drawText(textRenderer, UiFont.uiBold(trim(t.title, (int) (tm / 1.3f))), 0, 0, white(a, 255), false);
+            UiFont.drawBold(c, textRenderer, trim(t.title, (int) (tm / 1.3f)), 0, 0, white(a, 255), false);
             m.popMatrix();
             txt(c, trim(t.artist + " \u00B7 " + NowPlaying.source(), tm), tx, yy + 17, white(a, 150));
             txt(c, trim(sourceLine(), tm), tx, yy + 28, white(a, 220));
@@ -1441,8 +1441,7 @@ public class TPhatScreen extends Screen {
         GlassDraw.glass(c, ox, oy, s2, s2, 20, 0xF4F8FF, 110, a);
         Icons.NOTE.drawScaled(c, width / 2f, oy + s2 / 2f, s2 * 0.5f, GlassDraw.argb((int) (255 * a), 0xFFFFFF));
         String name = "T P H A T   S T U D I O";
-        Text nt = UiFont.uiBold(name);
-        c.drawText(textRenderer, nt, (width - textRenderer.getWidth(nt)) / 2, y + sz + 14, GlassDraw.argb((int) (255 * a), 0xFFFFFF), false);
+        UiFont.drawBold(c, textRenderer, name, (width - UiFont.wb(textRenderer, name)) / 2, y + sz + 14, GlassDraw.argb((int) (255 * a), 0xFFFFFF), false);
         String subt = "L I Q U I D   G L A S S   A U D I O";
         small(c, subt, (int) ((width - tw(subt) * 0.75f) / 2), y + sz + 28, GlassDraw.argb((int) (150 * a), 0xFFFFFF));
     }

@@ -212,19 +212,55 @@ public final class AudioEngine {
         if (src != null) src.close();
     }
 
+    private static final int R_END = 0, R_CANCEL = 1, R_FAIL = 2, R_DROPPED = 3, R_FATAL = 4;
+    private static final int MAX_TRIES = 4;
+    /** Số bài liên tiếp lỗi hẳn: chặn vòng lặp tự sang bài khi mất mạng hoàn toàn. */
+    private int failStreak;
+    private volatile String failMsg = "";
+
+    /** Phát một bài, tự thử lại khi mất mạng / lỗi tạm thời (nối lại đúng vị trí), hết cách thì sang bài kế. */
     private void run(Track t, long startMs, int gen) {
+        long from = startMs;
+        int tries = 0;
+        while (gen == generation) {
+            int r = playOnce(t, from, gen);
+            if (r == R_END || r == R_CANCEL || gen != generation) return;
+            if (positionMs > from) from = positionMs; // đã phát được một đoạn: nối lại đúng chỗ đó
+            if (r == R_FATAL) break;
+            tries++;
+            if (tries >= MAX_TRIES) break;
+            status = "Mất kết nối, đang thử lại (" + tries + "/" + (MAX_TRIES - 1) + ")...";
+            try {
+                Thread.sleep(800L * tries);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+        if (gen != generation) return;
+        String why = failMsg == null || failMsg.isEmpty() ? "Không phát được bài này" : failMsg;
+        boolean skip = !queue.isEmpty() && ++failStreak < 4;
+        if (skip) {
+            status = why + " - chuyển bài tiếp theo";
+            advance(false);
+        } else {
+            status = why + (failStreak >= 4 ? " (nhiều bài liên tiếp lỗi, kiểm tra mạng)" : "");
+            active = false;
+        }
+    }
+
+    private int playOnce(Track t, long startMs, int gen) {
         PcmSource src = null;
         AudioSink sk = null;
         try {
             src = Sources.open(t, startMs);
             synchronized (this) {
-                if (gen != generation) return;
+                if (gen != generation) return R_CANCEL;
                 source = src;
             }
             final int rate = src.sampleRate();
             sk = Sinks.open(rate, TPhatConfig.get().audioOutput);
             synchronized (this) {
-                if (gen != generation) return;
+                if (gen != generation) return R_CANCEL;
                 sink = sk;
             }
 
@@ -238,6 +274,7 @@ public final class AudioEngine {
                 if (first) {
                     status = "";
                     first = false;
+                    failStreak = 0;
                 }
                 while (paused && gen == generation) {
                     if (!sinkPaused) {
@@ -260,22 +297,25 @@ public final class AudioEngine {
                 sk.write(buf, 0, n);
                 positionMs = startMs + sk.playedFrames() * 1000L / rate;
             }
-            if (gen == generation) {
-                if (first) {
-                    status = t.isLocal() ? "Không đọc được file nhạc" : "Không phát được bài này (kiểm tra mạng hoặc thử bài khác)";
-                    active = false;
-                } else {
-                    final int g = gen;
-                    sk.drain(() -> g != generation);
-                    if (gen == generation) onEnded();
-                }
+            if (gen != generation) return R_CANCEL;
+            if (first) {
+                failMsg = t.isLocal() ? "Không đọc được file nhạc" : "Không phát được bài này (kiểm tra mạng hoặc thử bài khác)";
+                return t.isLocal() ? R_FATAL : R_FAIL;
             }
+            // luồng mạng hết sớm khi bài còn dài: coi là rớt kết nối và nối lại, không nhảy sang bài khác
+            long dur = t.durationMs();
+            if (!t.isLocal() && dur > 15_000 && positionMs < dur - 6_000) return R_DROPPED;
+            final int g = gen;
+            sk.drain(() -> g != generation);
+            if (gen == generation) onEnded();
+            return R_END;
         } catch (InterruptedException ignored) {
+            return R_CANCEL;
         } catch (Throwable e) { // gồm cả NoClassDefFoundError khi thiếu thư viện trên máy
-            if (gen == generation) {
-                status = "Lỗi phát: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-                active = false;
-            }
+            if (gen != generation) return R_CANCEL;
+            failMsg = "Lỗi phát: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            // file trong máy / thiếu thư viện thì thử lại vô ích
+            return t.isLocal() || e instanceof LinkageError ? R_FATAL : R_FAIL;
         } finally {
             if (sk != null) sk.close();
             if (src != null) src.close();

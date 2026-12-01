@@ -89,7 +89,7 @@ public class HudStudioScreen extends Screen {
         int total = 0;
         int[] ws = new int[spec.size()];
         for (int i = 0; i < spec.size(); i++) {
-            ws[i] = textRenderer.getWidth(UiFont.ui((String) spec.get(i)[0])) + 14;
+            ws[i] = UiFont.w(textRenderer, (String) spec.get(i)[0]) + 14;
             total += ws[i] + 4;
         }
         int x = Math.max(4, (width - total) / 2);
@@ -226,7 +226,7 @@ public class HudStudioScreen extends Screen {
             GlassDraw.roundRect(c, r[0] + r[2] - 4, r[1] + r[3] - 4, 6, 6, 2, hot ? 0xFF38BDF8 : 0xCCFFFFFF);
             String lb = HudLayout.label(k) + (on ? "" : L.t(" (tắt)", " (off)")) + "  " + Math.round(b.scale * 100) + "%";
             int ly = r[1] - 12 < barY1 + 2 ? r[1] + r[3] + 4 : r[1] - 12;
-            c.drawText(textRenderer, UiFont.ui(lb), r[0], ly, hot ? 0xFF38BDF8 : 0xDDFFFFFF, true);
+            UiFont.draw(c, textRenderer, lb, r[0], ly, hot ? 0xFF38BDF8 : 0xDDFFFFFF, true);
         }
         // thanh công cụ
         int bx0 = btns.isEmpty() ? 0 : btns.get(0).w().getX() - 4;
@@ -240,13 +240,13 @@ public class HudStudioScreen extends Screen {
             if (b.style() == 1) GlassDraw.roundRect(c, x, y, ww, h, 7, hov ? 0xFFFFFFFF : 0xF0FFFFFF);
             else GlassDraw.roundRect(c, x, y, ww, h, 7, hov ? 0x55FFFFFF : 0x22FFFFFF);
             int fg = b.style() == 1 ? 0xFF15151A : 0xFFFFFFFF;
-            c.drawText(textRenderer, UiFont.ui(b.label()), x + 7, y + 4, fg, false);
+            UiFont.draw(c, textRenderer, b.label(), x + 7, y + 4, fg, false);
         }
         String help = L.t("Kéo để di chuyển · kéo ô vuông góc hoặc lăn chuột để đổi cỡ · Esc để xong",
                 "Drag to move · drag the corner square or scroll to resize · Esc when done");
         if (now < msgUntil) help = msg;
-        int hw = textRenderer.getWidth(UiFont.ui(help));
-        c.drawText(textRenderer, UiFont.ui(help), (width - hw) / 2, barY1 + 4, 0xCCFFFFFF, true);
+        int hw = UiFont.w(textRenderer, help);
+        UiFont.draw(c, textRenderer, help, (width - hw) / 2, barY1 + 4, 0xCCFFFFFF, true);
     }
 
     @Override

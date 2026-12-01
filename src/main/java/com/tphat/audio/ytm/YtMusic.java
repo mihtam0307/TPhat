@@ -82,8 +82,35 @@ public final class YtMusic {
         }
     }
 
-    /** Link âm thanh Opus (WebM) bitrate cao nhất, ưu tiên bản tiếng gốc. */
+    /** Link âm thanh Opus (WebM) bitrate cao nhất, ưu tiên bản tiếng gốc. Lỗi mạng / NewPipe tạm thời thì thử lại 3 lần. */
     public static String audioUrl(String videoId) throws IOException {
+        IOException last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return audioUrlOnce(videoId);
+            } catch (NoOpusException e) {
+                throw e; // thử lại cũng không có
+            } catch (IOException e) {
+                last = e;
+                try {
+                    Thread.sleep(500L * (attempt + 1));
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Đã huỷ", ie);
+                }
+            }
+        }
+        throw last;
+    }
+
+    /** Bài không có luồng Opus: lỗi vĩnh viễn, không thử lại. */
+    private static final class NoOpusException extends IOException {
+        NoOpusException() {
+            super("Bài này không có luồng Opus phát được");
+        }
+    }
+
+    private static String audioUrlOnce(String videoId) throws IOException {
         try {
             init();
             StreamInfo info = StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=" + videoId);
@@ -99,7 +126,7 @@ public final class YtMusic {
                     bestScore = score;
                 }
             }
-            if (best == null) throw new IOException("Bài này không có luồng Opus phát được");
+            if (best == null) throw new NoOpusException();
             return best.getContent();
         } catch (IOException e) {
             throw e;

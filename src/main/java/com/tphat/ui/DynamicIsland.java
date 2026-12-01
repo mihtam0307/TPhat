@@ -86,7 +86,7 @@ public final class DynamicIsland {
                 rTop = rBot = 14f;
             }
             case 1 -> { // Dynamic Lyric
-                float need = (has ? s.lyric.totalWidth() : Math.min(tr.getWidth(UiFont.ui(sub)), maxText));
+                float need = (has ? s.lyric.totalWidth() : Math.min(UiFont.w(tr, sub), maxText));
                 float area = Math.max(48f, Math.min(maxText, need));
                 tw = Anim.lerp(92f, 46f + area, Anim.clamp01(e * 1.4f)) + big * 16f;
                 th2 = 22f + big * 4f;
@@ -120,7 +120,7 @@ public final class DynamicIsland {
                 int tx = cx + cs + 7, aw = Math.round(x + w - 22f - tx);
                 if (inner > 0.05f) {
                     if (!s.lyric.draw(c, tr, tx, cy - 4, aw, textRgb, inner, dt, pos, bgRgb, 200))
-                        c.drawText(tr, UiFont.ui(TPhatHud.trimTo(tr, sub, aw)), tx, cy - 4, GlassDraw.argb((int) (235 * inner), textRgb), false);
+                        UiFont.draw(c, tr, TPhatHud.trimTo(tr, sub, aw), tx, cy - 4, GlassDraw.argb((int) (235 * inner), textRgb), false);
                 }
                 if (cfg.islandWave) wave(c, x + w - 15f, cy - 4, playing ? level : 0f, GlassDraw.argb((int) (240 * inner + 15), textRgb), nowNs);
             }
@@ -153,9 +153,9 @@ public final class DynamicIsland {
     private static void lines(DrawContext c, TextRenderer tr, State s, Track t, int tx, int ty, int aw, int rgb, float a,
                               float dt, long pos, boolean has, int bgRgb) {
         if (aw < 12) return;
-        c.drawText(tr, UiFont.uiBold(TPhatHud.trimTo(tr, t.title, aw)), tx, ty, GlassDraw.argb((int) (255 * a), rgb), false);
+        UiFont.drawBold(c, tr, TPhatHud.trimTo(tr, t.title, aw), tx, ty, GlassDraw.argb((int) (255 * a), rgb), false);
         if (!has || !s.lyric.draw(c, tr, tx, ty + 11, aw, rgb, a, dt, pos, bgRgb, 200))
-            c.drawText(tr, UiFont.ui(TPhatHud.trimTo(tr, t.artist, aw)), tx, ty + 11, GlassDraw.argb((int) (170 * a), rgb), false);
+            UiFont.draw(c, tr, TPhatHud.trimTo(tr, t.artist, aw), tx, ty + 11, GlassDraw.argb((int) (170 * a), rgb), false);
     }
 
     private static int bodyRgb(TPhatConfig cfg) {

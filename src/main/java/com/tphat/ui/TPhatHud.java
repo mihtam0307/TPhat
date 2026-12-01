@@ -265,12 +265,19 @@ public final class TPhatHud implements HudElement {
             float px = tx0 + (tx0 - cx) * 0.9f * near + w.vx * sec;
             float py = ty0 + (ty0 - cy) * 0.9f * near + w.vy * sec - 10f * outT;
             float rot = w.rot * (1f + 1.5f * near);
-            Text tx = LyricFont.of(w.text, font, cfg.lyricBold);
+            GlyphFont gf = LyricFont.glyph(font);
             m.pushMatrix();
             m.translate(px, py);
             m.rotate(rot);
             m.scale(s * w.squash, s);
-            ctx.drawText(tr, tx, -tr.getWidth(tx) / 2, -4, GlassDraw.argb(alpha, w.rgb), true);
+            if (gf != null) {
+                float tw = GlyphText.width(w.text, gf, cfg.lyricBold);
+                GlyphText.glow(ctx, w.text, gf, cfg.lyricBold, -tw / 2f, 3.4f, 1f, GlassDraw.argb(alpha * 6 / 10, 0x000000));
+                GlyphText.draw(ctx, w.text, gf, cfg.lyricBold, -tw / 2f, 3f, 1f, GlassDraw.argb(alpha, w.rgb));
+            } else {
+                Text tx = LyricFont.of(w.text, font, cfg.lyricBold);
+                ctx.drawText(tr, tx, -tr.getWidth(tx) / 2, -4, GlassDraw.argb(alpha, w.rgb), true);
+            }
             m.popMatrix();
         }
     }
@@ -306,9 +313,9 @@ public final class TPhatHud implements HudElement {
         String lyric = LyricsService.textAt(NowPlaying.position());
         boolean hasLyric = lyric != null && !lyric.isBlank();
         String s = t.title + "  \u2014  " + (hasLyric ? lyric : t.artist);
-        Text tx = UiFont.ui(trimTo(tr, s, 240));
-        int tw = tr.getWidth(tx);
-        c.drawText(tr, tx, -tw / 2, 2, GlassDraw.argb(235, 0xFFFFFF), true);
+        String tx = trimTo(tr, s, 240);
+        int tw = UiFont.w(tr, tx);
+        UiFont.draw(c, tr, tx, -tw / 2, 2, GlassDraw.argb(235, 0xFFFFFF), true);
         long dur = NowPlaying.duration();
         float p = dur > 0 ? Math.min(1f, NowPlaying.position() / (float) dur) : 0f;
         int lw = Math.max(80, tw);
@@ -327,11 +334,11 @@ public final class TPhatHud implements HudElement {
 
     static String trimTo(TextRenderer tr, String s, int w) {
         if (s == null) return "";
-        if (tr.getWidth(UiFont.ui(s)) <= w) return s;
+        if (UiFont.w(tr, s) <= w) return s;
         int lo = 0, hi = s.length();
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (tr.getWidth(UiFont.ui(s.substring(0, mid) + "\u2026")) <= w) lo = mid;
+            if (UiFont.w(tr, s.substring(0, mid) + "\u2026") <= w) lo = mid;
             else hi = mid - 1;
         }
         return s.substring(0, lo) + "\u2026";
@@ -344,20 +351,20 @@ public final class TPhatHud implements HudElement {
         int w = 116;
         int x = ox - w / 2, y = oy;
         GlassDraw.roundRect(c, x + 2, y + 3, 4, 4, 2, 0xFF34D399);
-        Text lab = UiFont.uiBold(L.t("Tiếp Theo", "Up Next"));
-        c.drawText(tr, lab, x + 9, y + 1, 0xFFFFFFFF, true);
+        String lab = L.t("Tiếp Theo", "Up Next");
+        UiFont.drawBold(c, tr, lab, x + 9, y + 1, 0xFFFFFFFF, true);
         String n = String.valueOf(q.size());
-        int bx = x + 13 + tr.getWidth(lab);
-        GlassDraw.roundRect(c, bx, y, tr.getWidth(n) + 6, 10, 5, 0x55FFFFFF);
-        c.drawText(tr, n, bx + 3, y + 1, 0xFFFFFFFF, false);
+        int bx = x + 13 + UiFont.wb(tr, lab);
+        GlassDraw.roundRect(c, bx, y, UiFont.w(tr, n) + 6, 10, 5, 0x55FFFFFF);
+        UiFont.draw(c, tr, n, bx + 3, y + 1, 0xFFFFFFFF, false);
         if (q.isEmpty()) return;
         Track nx = q.get(0);
         int cy = y + 13;
         GlassDraw.glass(c, x, cy, w, 24, 8, 0xFFFFFF, 40, 1f);
         int accent = GlassTheme.byName(cfg.theme).accent(nx);
         cover(c, tr, nx, x + 4, cy + 4, 16, accent, false);
-        c.drawText(tr, UiFont.uiBold(trimTo(tr, nx.title, w - 28)), x + 24, cy + 4, 0xFFFFFFFF, false);
-        c.drawText(tr, UiFont.ui(trimTo(tr, nx.artist, w - 28)), x + 24, cy + 14, 0xAAFFFFFF, false);
+        UiFont.drawBold(c, tr, trimTo(tr, nx.title, w - 28), x + 24, cy + 4, 0xFFFFFFFF, false);
+        UiFont.draw(c, tr, trimTo(tr, nx.artist, w - 28), x + 24, cy + 14, 0xAAFFFFFF, false);
     }
 
     // ---------- Thẻ Thông Báo đổi bài ----------
@@ -382,10 +389,10 @@ public final class TPhatHud implements HudElement {
         int accent = GlassTheme.byName(cfg.theme).accent(t);
         if (t != null) cover(c, tr, t, x + 6, y + 6, 22, accent, false);
         int ta = GlassDraw.clamp((int) (255 * a));
-        c.drawText(tr, UiFont.ui(L.t("\u266A Đang phát", "\u266A Now playing")), x + 33, y + 4, GlassDraw.argb(ta * 2 / 3, 0xFFFFFF), false);
+        UiFont.draw(c, tr, L.t("\u266A Đang phát", "\u266A Now playing"), x + 33, y + 4, GlassDraw.argb(ta * 2 / 3, 0xFFFFFF), false);
         if (t != null) {
-            c.drawText(tr, UiFont.uiBold(trimTo(tr, t.title, w - 40)), x + 33, y + 13, GlassDraw.argb(ta, 0xFFFFFF), false);
-            c.drawText(tr, UiFont.ui(trimTo(tr, t.artist, w - 40)), x + 33, y + 23, GlassDraw.argb(ta * 3 / 4, 0xFFFFFF), false);
+            UiFont.drawBold(c, tr, trimTo(tr, t.title, w - 40), x + 33, y + 13, GlassDraw.argb(ta, 0xFFFFFF), false);
+            UiFont.draw(c, tr, trimTo(tr, t.artist, w - 40), x + 33, y + 23, GlassDraw.argb(ta * 3 / 4, 0xFFFFFF), false);
         }
     }
 
@@ -396,8 +403,8 @@ public final class TPhatHud implements HudElement {
         int accent = GlassTheme.byName(cfg.theme).accent(t);
         if (t != null) cover(c, tr, t, x + 5, y + 5, 20, accent, false);
         if (t != null) {
-            c.drawText(tr, UiFont.uiBold(trimTo(tr, t.title, w - 48)), x + 30, y + 5, 0xFFFFFFFF, false);
-            c.drawText(tr, UiFont.ui(trimTo(tr, t.artist, w - 48)), x + 30, y + 15, 0xAAFFFFFF, false);
+            UiFont.drawBold(c, tr, trimTo(tr, t.title, w - 48), x + 30, y + 5, 0xFFFFFFFF, false);
+            UiFont.draw(c, tr, trimTo(tr, t.artist, w - 48), x + 30, y + 15, 0xAAFFFFFF, false);
         }
         (playing ? Icons.PAUSE : Icons.PLAY).drawScaled(c, x + w - 11, y + 11, 8, 0xFFFFFFFF);
         long dur = NowPlaying.duration();

@@ -127,3 +127,46 @@ Yêu cầu: kiểu chữ của video 140 thành một kiểu riêng trong danh s
 - `ui/World3DLyrics`: `drawText` nhân bề ngang theo `squash` (mặc định 1, kiểu khác không đổi).
 - Trang Cài Đặt > Lời Nhạc 3D tự hiện nút mới (lưới 3 cột, 5 hàng).
 - Test `tools/test/ShapesTest` (cả 15 kiểu, 67.200 khung): 0 NaN, 0 ra ngoài màn hình, kết quả cố định; Bay 3D 0 lần đè tâm ngắm, 0 lần vào vùng HUD. PASS 10/10. Biên dịch: không có lỗi mới. Chưa chạy trong game.
+
+
+---
+
+# Phiên v1.7.1 (phân tích 11 video + 2 jar mẫu + ảnh chụp lỗi)
+
+## Yêu cầu của bạn
+1. Chữ trong game không giống video; muốn phông/kiểu chữ giống LyricsFlow và ShowTheLyrics.
+2. Icon menu xấu, đang kiểu pixel/texture Minecraft -> muốn icon riêng, mịn.
+3. Chữ 2D đã xoá mà vẫn hiện (ảnh chụp: dòng karaoke trắng ở dưới màn hình).
+4. Đôi lúc không phát nhạc.
+5. Thêm 2 kiểu chữ từ video 1000093207 (cầu vồng viền) và 1000093208 (chữ khối 3D) nếu mod chưa có.
+
+## Phân tích
+- Ảnh chụp: chữ 3D, Dynamic Island và dòng dưới đều ra phông pixel Minecraft => phông TTF qua cơ chế phông của Minecraft không hoạt động trên máy bạn (launcher điện thoại), mod lặng lẽ rơi về phông mặc định.
+- Dòng 2D ở dưới = `CinematicHud` (karaoke, bật khi trời tối), không phải Lời 2D cũ.
+- Icon = `Icons.java` vẽ lưới 9x9 bằng `fill`.
+- Phát nhạc: một lần lỗi mạng / lấy link lỗi là dừng hẳn; luồng hết sớm bị coi là hết bài; link YouTube client iOS/Android bị 403 vì User-Agent không khớp.
+- Video 130/131: chữ rải từng từ, phông sans/bo tròn sạch, đủ dấu Việt. Video 207: mỗi chữ một màu + viền đậm + phông tròn dày. Video 208: chữ pixel HOA có độ dày (khối 3D), màu pastel.
+- Hai jar mẫu: phần lớn phông của họ (Poppins, Bebas, Righteous...) thiếu dấu tiếng Việt; mod này bù bằng phông dự phòng nên đủ dấu.
+
+## Đã làm
+- Bộ vẽ chữ riêng `GlyphFont` + `GlyphText` dùng ảnh phông nướng sẵn (30 phông, 3 trang: nhỏ/lớn/quầng sáng) trong `assets/tphat/glyph/`; tạo bằng `tools/bake_glyphs.py`. Không còn phụ thuộc phông TTF của Minecraft.
+- 12 phông mới (Poppins, Comfortaa, Quicksand, Montserrat Đậm, Playfair Đậm, Fredoka, Righteous, Bebas, Outfit, Courgette, Kaushan, Yellowtail) -> tổng 34 phông lời.
+- Icon vector mịn 47 icon (`tools/bake_icons.py`, `assets/tphat/icons/`); `Icons.java` vẽ bằng ảnh, giữ icon pixel làm dự phòng.
+- Gỡ dòng lời 2D khỏi `CinematicHud`.
+- Phát nhạc: thử lại 3 lần, nối lại đúng vị trí khi rớt mạng, tự sang bài kế khi bài lỗi hẳn (dừng sau 4 bài lỗi liên tiếp), User-Agent theo loại link YouTube, `YtMusic.audioUrl` tự thử lại.
+- Kiểu chữ mới: tuỳ chọn "Chữ Khối 3D" (Tắt/Vừa/Dày) + 2 nút mẫu "Cầu vồng viền" và "Chữ khối 3D" trong Cài Đặt > Lời Nhạc 3D.
+- Nâng phiên bản 1.7.1.
+
+## File đã sửa / thêm
+Thêm: ui/GlyphFont.java, ui/GlyphText.java, tools/bake_glyphs.py, tools/bake_icons.py, tools/fontsrc/*, assets/tphat/glyph/*, assets/tphat/icons/*.
+Sửa: ui/UiFont, LyricFont, World3DLyrics, TPhatHud, TPhatScreen, DynamicIsland, IslandLyric, HudStudioScreen, Icons, CinematicHud, SettingsPages; config/TPhatConfig (lyricExtrude); audio/AudioEngine, audio/ytm/YtMusic, audio/ytm/RangeInputStream; TPhatClient (LOG, VERSION); gradle.properties.
+
+## Làm thêm sau đó (các mục còn thiếu)
+- Lấp lánh: thay dấu "+" bằng ngôi sao 4 cánh kem có quầng, nở rồi tắt (`World3DLyrics.sparkles`, dùng icon SPARK).
+- Bóng phản chiếu dưới chữ: tuỳ chọn mới `lyricReflect` (lật dọc, mờ ~26%); nút mẫu "Cầu vồng viền" bật sẵn.
+- Chữ khối 3D: các lớp độ dày giờ lùi về phía tâm màn hình (phối cảnh), 6 lớp (Vừa) / 10 lớp (Dày).
+- Đã bỏ vì không làm được trong khung vẽ 2D của mod: phản chiếu chữ lên mặt nước thật của thế giới và chữ khối có chiều sâu 3D thật (cần vẽ trong thế giới 3D, mod đang vẽ lớp phủ màn hình).
+
+## Chưa kiểm chứng (cần bạn thử trong game)
+- Chưa build được Minecraft ở đây: mới biên dịch thử GlyphFont/GlyphText với lớp giả và kiểm tra ngoặc các file còn lại. Cần chạy `gradlew build` thật.
+- Nếu chữ vẫn ra phông pixel: gửi dòng log có "TPhat: không nạp được ảnh chữ" trong latest.log.

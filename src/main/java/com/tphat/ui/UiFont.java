@@ -3,6 +3,8 @@ package com.tphat.ui;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import com.tphat.config.TPhatConfig;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextCodecs;
 
@@ -64,5 +66,67 @@ public final class UiFont {
     /** Dùng khi đổi phông: xoá bộ nhớ đệm. */
     public static void invalidate() {
         CACHE.clear();
+    }
+
+    // ---------- chữ vẽ bằng ảnh phông nướng sẵn (không phụ thuộc phông TTF của Minecraft) ----------
+
+    /** Phông ảnh tương ứng; null với phông Minecraft hoặc khi ảnh lỗi (khi đó quay về cách vẽ cũ). */
+    static GlyphFont glyph(int font) {
+        String id = IDS[Math.floorMod(font, IDS.length)];
+        if (!id.startsWith("tphat:")) return null;
+        GlyphFont g = GlyphFont.get(id.substring(6));
+        return g != null && g.usable() ? g : null;
+    }
+
+    public static int w(TextRenderer tr, String s) {
+        return w(tr, s, TPhatConfig.get().uiFont, false);
+    }
+
+    public static int wb(TextRenderer tr, String s) {
+        return w(tr, s, TPhatConfig.get().uiFont, true);
+    }
+
+    public static int w(TextRenderer tr, String s, int font, boolean bold) {
+        if (s == null || s.isEmpty()) return 0;
+        GlyphFont g = glyph(font);
+        if (g != null) return (int) Math.ceil(GlyphText.width(s, g, bold));
+        return tr.getWidth(of(s, font, bold));
+    }
+
+    /** Vẽ chữ giao diện: (x, y) = góc trên-trái của dòng chữ (cao ~8), giống drawText của Minecraft. */
+    public static void draw(DrawContext c, TextRenderer tr, String s, int x, int y, int color, boolean shadow) {
+        draw(c, tr, s, TPhatConfig.get().uiFont, false, x, y, color, shadow);
+    }
+
+    public static void drawBold(DrawContext c, TextRenderer tr, String s, int x, int y, int color, boolean shadow) {
+        draw(c, tr, s, TPhatConfig.get().uiFont, true, x, y, color, shadow);
+    }
+
+    public static void draw(DrawContext c, TextRenderer tr, String s, int font, boolean bold, int x, int y, int color, boolean shadow) {
+        if (s == null || s.isEmpty()) return;
+        GlyphFont g = glyph(font);
+        if (g != null) {
+            float base = y + 7f;
+            if (shadow) {
+                int sh = (color & 0xFF000000) | ((color & 0xFCFCFC) >> 2);
+                GlyphText.draw(c, s, g, bold, x + 1f, base + 1f, 1f, sh);
+            }
+            if (GlyphText.draw(c, s, g, bold, x, base, 1f, color)) return;
+        }
+        c.drawText(tr, of(s, font, bold), x, y, color, shadow);
+    }
+
+    /** Cắt chuỗi cho vừa bề rộng w (thêm "…"). */
+    public static String trim(TextRenderer tr, String s, int w, boolean bold) {
+        if (s == null) return "";
+        int font = TPhatConfig.get().uiFont;
+        if (w(tr, s, font, bold) <= w) return s;
+        int lo = 0, hi = s.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (w(tr, s.substring(0, mid) + "\u2026", font, bold) <= w) lo = mid;
+            else hi = mid - 1;
+        }
+        return s.substring(0, lo) + "\u2026";
     }
 }

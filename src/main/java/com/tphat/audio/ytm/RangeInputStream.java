@@ -70,7 +70,7 @@ public final class RangeInputStream extends InputStream {
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
         c.setConnectTimeout(15_000);
         c.setReadTimeout(20_000);
-        c.setRequestProperty("User-Agent", HttpDownloaderUa.UA);
+        c.setRequestProperty("User-Agent", userAgentFor(url));
         c.setRequestProperty("Range", "bytes=" + pos + "-" + (pos + chunk - 1));
         conn = c;
         int code = c.getResponseCode();
@@ -94,6 +94,21 @@ public final class RangeInputStream extends InputStream {
     }
 
     /** "bytes 0-99/1234" -> 1234; không rõ -> -1. */
+    private static final String UA_IOS = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+    private static final String UA_ANDROID = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip";
+    private static final String UA_ANDROID_VR = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+
+    /**
+     * Link YouTube lấy từ client iOS / Android chỉ tải được khi User-Agent khớp với client đó, nếu không bị 403 -> "lúc phát
+     * lúc không". Nhận biết client qua tham số c= trong link.
+     */
+    static String userAgentFor(String url) {
+        if (url.contains("c=IOS")) return UA_IOS;
+        if (url.contains("c=ANDROID_VR")) return UA_ANDROID_VR;
+        if (url.contains("c=ANDROID")) return UA_ANDROID;
+        return HttpDownloaderUa.UA;
+    }
+
     static long parseTotal(String contentRange) {
         if (contentRange == null) return -1;
         try {
