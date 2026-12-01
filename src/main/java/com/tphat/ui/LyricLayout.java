@@ -9,7 +9,7 @@ import java.util.Random;
 /**
  * Tính vị trí / cỡ / độ mờ từng chữ của Lời 3D theo thời gian phát. Không phụ thuộc Minecraft.
  * Mọi thứ là hàm của (vị trí phát, kích thước màn hình) -> tua bài / tạm dừng / đổi góc nhìn đều đúng,
- * và mọi chữ luôn bị kẹp trong khung hình.
+ * và mọi chữ được kẹp trong khung hình tham chiếu (chỗ chữ hiện ra; {@link WorldAnchor} đóng đinh vào thế giới sau đó).
  *
  * Bố cục như video: chữ đang hát to ở giữa (vùng cao như trên trời), các chữ đã hát thu nhỏ dần
  * rồi trôi về các vị trí nhỏ xung quanh/bên dưới chữ chính.

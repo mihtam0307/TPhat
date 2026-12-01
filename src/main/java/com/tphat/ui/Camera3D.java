@@ -45,6 +45,31 @@ public final class Camera3D {
         return new double[]{rx, rz};
     }
 
+    /** Hướng nhìn (vectơ đơn vị) của camera. */
+    public double[] forward() {
+        return new double[]{fx, fy, fz};
+    }
+
+    /** Số pixel GUI trên một khối tại độ sâu depth (khối) — đúng công thức của {@link #project}. */
+    public float pxPerBlockAt(double depth) {
+        return (float) (focal / Math.max(1e-6, depth) * (sh / 2.0));
+    }
+
+    /**
+     * Ngược của {@link #project}: điểm trong thế giới nằm ở toạ độ màn hình (sx, sy) và cách mặt phẳng camera depth khối.
+     * Dùng để "đóng đinh" chữ vào thế giới: lấy chỗ chữ hiện lúc đầu rồi chiếu lại mỗi khung hình bằng camera hiện tại.
+     */
+    public double[] unproject(double sx, double sy, double depth) {
+        double ndcX = sx / (sw / 2.0) - 1.0;
+        double ndcY = 1.0 - sy / (sh / 2.0);
+        double cx = ndcX * aspect * depth / focal;
+        double cy = ndcY * depth / focal;
+        return new double[]{
+                px + cx * rx + cy * ux + depth * fx,
+                py + cy * uy + depth * fy,
+                pz + cx * rz + cy * uz + depth * fz};
+    }
+
     /** null nếu điểm ở sau camera hoặc quá gần. */
     public Hit project(double wx, double wy, double wz) {
         double vx = wx - px, vy = wy - py, vz = wz - pz;

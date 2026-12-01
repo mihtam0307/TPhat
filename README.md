@@ -24,7 +24,7 @@ Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đ�
 gradle wrapper --gradle-version 9.2.0
 ./gradlew build
 ```
-File mod: `build/libs/tphat-1.6.0.jar` -> bỏ vào thư mục `mods`.
+File mod: `build/libs/tphat-1.7.2.jar` -> bỏ vào thư mục `mods`.
 Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
 
 ## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)
@@ -40,7 +40,7 @@ Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gra
 - Phát nhạc YouTube (yt-dlp → ffmpeg) hoặc nhạc trong máy (stb_vorbis / WAV / ffmpeg) → Java Sound hoặc OpenAL; tua, âm lượng, hàng đợi, yêu thích (lưu file)
 - **Ảnh bìa thật** (thumbnail YouTube, cắt vuông, bo góc) ở thanh phát, màn Đang Phát, Dynamic Island; theme Album Aura lấy màu ảnh bìa
 - Lời đồng bộ từ LRCLIB
-- **Lời 3D**: chữ hiện đúng lúc đang hát (chữ đang hát to ở giữa, chữ đã hát nhỏ dần xung quanh), luôn nằm trong khung hình ở mọi góc nhìn; chỉnh độ cao, lệch ngang, cỡ, độ toả, thời gian hiện, quầng sáng, kiểu hiện (bật lên / mờ dần / bay lên), phông mượt; 5 kiểu màu; nốt nhạc bay
+- **Lời 3D**: chữ hiện đúng lúc đang hát, mỗi chữ hiện ngay trước mặt rồi đứng yên trong thế giới (không dính màn hình: quay đầu thì chữ trượt đi, đi tới thì to dần); chỉnh độ cao, lệch ngang, cỡ, độ toả, thời gian hiện, quầng sáng, kiểu hiện (bật lên / mờ dần / bay lên), phông mượt; 5 kiểu màu; nốt nhạc bay
 - **Cinematic Night HUD**: ban đêm (hoặc luôn bật) có viền điện ảnh, tối 2 bên, lời karaoke sáng dần
 - **Mascot & Pet**: mascot (mèo / gấu trúc / cáo) bám dưới Dynamic Island, nhún theo nhạc, ngủ khi dừng; pet (gà con / slime / ong) đi qua lại cạnh thanh đồ
 - **Kính mờ thực tế**: dùng shader blur của game, chỉnh độ mờ 0–10 trong Tự Pha, chỉ áp khi TPhat mở rồi trả lại cài đặt cũ
@@ -98,3 +98,13 @@ src/main/java/com/tphat/
 - Dynamic Island thật (`ui/DynamicIsland`, `ui/SmoothDraw`, `ui/IslandLyric`): bo góc mịn theo điểm ảnh thật, lò xo co giãn, lời chạy theo chữ đang hát.
 - Lời 3D không còn che block / đồ: mờ khi đè tâm ngắm, block đang nhìn, thanh đồ; vẽ dưới thanh đồ và HUD mod khác (tab Lời 3D > mục 6).
 - API cần xác nhận thêm khi build: `HudElementRegistry.attachElementBefore`, `VanillaHudElements.CROSSHAIR`, `MinecraftClient.crosshairTarget`, `Window.getScaleFactor`, `Matrix3x2fStack.m00/m01`.
+
+
+## v1.7.2 — Chữ đứng yên trong thế giới (hết dính màn hình)
+- **Lỗi cũ**: Lời 3D và Chữ Bay vẽ theo toạ độ màn hình (kẹp trong khung hình + lệch mềm theo xoay đầu) nên chữ luôn dính vào màn hình người chơi, khác video mẫu.
+- **Cách mới** (`ui/WorldAnchor`, `ui/WorldCam`, `ui/Camera3D.unproject`): bố cục chữ (15 kiểu) vẫn tính như cũ nhưng chỉ để quyết định chữ HIỆN RA ở đâu trước mặt người chơi. Lúc chữ hiện, mod chụp camera (vị trí, hướng nhìn, FOV) và đổi chỗ đó thành một điểm trong thế giới; mỗi khung hình chiếu lại điểm đó bằng camera hiện tại. Quay đầu thì chữ trượt ra mép / ra khỏi màn hình, đi tới thì to dần, đi xa thì nhỏ dần, đi ngang qua thì nghiêng, ở mép màn hình thì giãn ngang như chữ 3D thật. Áp dụng cho Lời 3D (cả nốt nhạc bay) và Chữ Bay; góc nhìn thứ 3 tính camera lùi ra sau / ra trước 4 khối.
+- Chữ ở sau lưng, sát camera, hoặc nhìn đúng cạnh thì không vẽ. Chữ vẫn mờ đi khi đè tâm ngắm / thanh đồ (tính theo chỗ chữ đang ở trên màn hình).
+- Bỏ lệch mềm theo xoay đầu (`updateSway`) của `World3DLyrics`.
+- Đối chiếu video mẫu: 15 kiểu chữ, quầng sáng, lấp lánh sao, chữ khối (extrude), phông Minecraft đã có từ trước; chỗ thiếu duy nhất là chữ nằm trong thế giới.
+- Test độc lập: `tools/test/WorldAnchorTest.java` (1393 kiểm tra), `tools/test/AnchorIntegrationTest.java` (15 kiểu chữ x camera đứng yên / quay 80°, 12.941 kiểm tra). **Chưa build .jar / chưa chạy trong game.**
+- API cần xác nhận khi build (`ui/WorldCam`): `Entity.getCameraPosVec(float)`, `GameOptions.getPerspective()` + `Perspective.isFirstPerson()/isFrontView()`, `GameOptions.getFov().getValue()`.

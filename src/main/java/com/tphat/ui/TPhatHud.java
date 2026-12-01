@@ -28,11 +28,14 @@ public final class TPhatHud implements HudElement {
     /**
      * Một chữ bay. fx/fy = chỗ dừng (0..1 màn hình), scale = cỡ ở chỗ dừng (đã gồm độ xa z), rot = nghiêng,
      * squash = bẹp ngang như mặt chữ quay trong không gian, vx/vy = trôi chậm (px GUI / giây).
+     * anchor = neo vào thế giới (khung nhìn lúc chữ được thả): chữ đứng yên trong thế giới chứ không dính màn hình;
+     * null chỉ khi chưa vào thế giới (khi đó vẽ theo toạ độ màn hình).
      */
     private record Word(String text, float fx, float fy, float scale, int rgb, long born, long life,
-                        float vx, float vy, float rot, float squash) {}
+                        float vx, float vy, float rot, float squash, WorldAnchor anchor) {}
 
     private final List<Word> words = new ArrayList<>();
+    private final WorldAnchor.Out anchorOut = new WorldAnchor.Out();
     private final Random rnd = new Random();
     private final World3DLyrics world3d = new World3DLyrics();
     private final CinematicHud cinematic = new CinematicHud();
@@ -139,21 +142,23 @@ public final class TPhatHud implements HudElement {
         boolean w3d = on && cfg.lyricMode == 1 && !NowPlaying.external() && en.isActive();
         if (w3d) world3d.render(ctx, tr, mc, tc.getTickProgress(false), now, dt, en.position(), !en.isPaused(), cfg, t);
         else world3d.clear();
+        Camera3D cam = null;
         if (on && cfg.lyricMode == 2) {
-            if (NowPlaying.playing()) updateWords(now, cfg);
+            cam = WorldCam.capture(mc, tc.getTickProgress(false), ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
+            if (NowPlaying.playing()) updateWords(now, cfg, cam);
         } else {
             words.clear();
             flyWords = new LyricTiming.Word[0];
             lastLine = -2;
         }
-        if (!words.isEmpty()) renderWords(ctx, tr, now);
+        if (!words.isEmpty()) renderWords(ctx, tr, now, cam);
     }
 
     /**
      * Chữ Bay: thả TỪNG CHỮ đúng lúc chữ đó được hát (thời gian chữ thật nếu nguồn lời có, không thì LyricTiming
      * ước lượng như Lời 3D), thay vì thả cả câu một lần khi sang dòng mới.
      */
-    private void updateWords(long now, TPhatConfig cfg) {
+    private void updateWords(long now, TPhatConfig cfg, Camera3D cam) {
         long pos = NowPlaying.position() + cfg.lyricLeadMs;
         int idx = LyricsService.indexAt(pos);
         Track cur = NowPlaying.track();
@@ -178,7 +183,7 @@ public final class TPhatHud implements HudElement {
         // thả các chữ đã tới giờ hát; chữ trễ quá FLY_LATE_MS (vừa tua / mở giữa câu) thì bỏ qua
         while (flyNext < flyWords.length && flyWords[flyNext].startMs() <= pos) {
             LyricTiming.Word w = flyWords[flyNext];
-            if (pos - w.startMs() <= FLY_LATE_MS) spawnWord(w.text(), flyNext, flyWords.length, now, cfg);
+            if (pos - w.startMs() <= FLY_LATE_MS) spawnWord(w.text(), flyNext, flyWords.length, now, cfg, cam);
             flyNext++;
         }
     }
@@ -210,7 +215,7 @@ public final class TPhatHud implements HudElement {
         return cfg.lyricUpper ? t.toUpperCase(java.util.Locale.ROOT) : t;
     }
 
-    private void spawnWord(String text, int i, int n, long now, TPhatConfig cfg) {
+    private void spawnWord(String text, int i, int n, long now, TPhatConfig cfg, Camera3D cam) {
         LyricColors.Spec floatSpec = World3DLyrics.spec(cfg, NowPlaying.track());
         float z = 0.65f + rnd.nextFloat() * 0.9f; // độ xa: gần thì to, xa thì nhỏ
         // chọn chỗ dừng không đè lên mấy chữ vừa thả, tránh giữa tâm ngắm
@@ -235,12 +240,14 @@ public final class TPhatHud implements HudElement {
         float side = (fx - 0.5f) * 2f;
         float rot = -side * 0.10f + (rnd.nextFloat() - 0.5f) * 0.14f;
         float squash = 1f - Math.abs(side) * 0.22f;
+        // đóng đinh vào thế giới ngay chỗ chữ hiện ra; chữ "gần" (z lớn) đặt gần camera hơn
+        WorldAnchor anchor = cam == null ? null : new WorldAnchor(cam, WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, z)));
         words.add(new Word(text, fx, fy, z * 1.7f * cfg.lyricScale, rgb, now, life,
-                (rnd.nextFloat() - 0.5f) * 6f, -2f - rnd.nextFloat() * 4f, rot, squash));
+                (rnd.nextFloat() - 0.5f) * 6f, -2f - rnd.nextFloat() * 4f, rot, squash, anchor));
         while (words.size() > 40) words.remove(0);
     }
 
-    private void renderWords(DrawContext ctx, TextRenderer tr, long now) {
+    private void renderWords(DrawContext ctx, TextRenderer tr, long now, Camera3D cam) {
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
         words.removeIf(w -> now - w.born > w.life);
         var m = ctx.getMatrices();
@@ -265,11 +272,22 @@ public final class TPhatHud implements HudElement {
             float px = tx0 + (tx0 - cx) * 0.9f * near + w.vx * sec;
             float py = ty0 + (ty0 - cy) * 0.9f * near + w.vy * sec - 10f * outT;
             float rot = w.rot * (1f + 1.5f * near);
+            float squash = w.squash;
+            if (cam != null && w.anchor != null) { // đổi từ màn hình lúc thả chữ sang màn hình hiện tại
+                if (!w.anchor.map(cam, px, py, s, anchorOut)) continue;
+                px = anchorOut.x;
+                py = anchorOut.y;
+                s = anchorOut.scale;
+                squash *= anchorOut.squash;
+                alpha = Math.round(alpha * anchorOut.alpha);
+                if (alpha < 6) continue;
+                if (px < -200f || px > sw + 200f || py < -100f || py > sh + 100f) continue; // đã trôi ra ngoài màn hình
+            }
             GlyphFont gf = LyricFont.glyph(font);
             m.pushMatrix();
             m.translate(px, py);
             m.rotate(rot);
-            m.scale(s * w.squash, s);
+            m.scale(s * squash, s);
             if (gf != null) {
                 float tw = GlyphText.width(w.text, gf, cfg.lyricBold);
                 GlyphText.glow(ctx, w.text, gf, cfg.lyricBold, -tw / 2f, 3.4f, 1f, GlassDraw.argb(alpha * 6 / 10, 0x000000));

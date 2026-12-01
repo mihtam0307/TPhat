@@ -217,7 +217,7 @@ public final class LyricShapes {
         }
     }
 
-    /** Hoàn thiện: lệch mềm theo xoay đầu, kẹp trong khung hình. */
+    /** Hoàn thiện: kẹp trong khung hình tham chiếu (chỗ chữ hiện ra); sau đó {@link WorldAnchor} đóng đinh chữ vào thế giới. */
     private static void finish(Piece pc, Ctx c) {
         float tw = Math.max(1f, c.m.width(pc.text));
         float maxW = c.sw - 2 * MARGIN;

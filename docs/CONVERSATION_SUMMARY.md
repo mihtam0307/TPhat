@@ -170,3 +170,24 @@ Sửa: ui/UiFont, LyricFont, World3DLyrics, TPhatHud, TPhatScreen, DynamicIsland
 ## Chưa kiểm chứng (cần bạn thử trong game)
 - Chưa build được Minecraft ở đây: mới biên dịch thử GlyphFont/GlyphText với lớp giả và kiểm tra ngoặc các file còn lại. Cần chạy `gradlew build` thật.
 - Nếu chữ vẫn ra phông pixel: gửi dòng log có "TPhat: không nạp được ảnh chữ" trong latest.log.
+
+
+## Phiên 11 (v1.7.2) — chữ đứng yên trong thế giới, hết dính màn hình
+**File bạn gửi:** `TPhat-mod-source-v1_7_1.zip` + 11 video mẫu (`1000093129/30/31/32/33/35/36/37/38`, `1000093274`, `1000091423`; `1000093136_1` trùng `1000093136`).
+**Yêu cầu:** (1) kiểm tra mod đã có chữ như video chưa, chưa có thì thêm; (2) bỏ kiểu chữ dính cố định vào màn hình người chơi vì video cho thấy chữ không dính màn hình (bạn nói đây là điểm sai chí mạng của mod này).
+
+**Đối chiếu video:** 129/131/132 chữ nhỏ rải trong thế giới + quầng sáng; 130 chữ bật ra kèm sao lấp lánh; 133 chữ vàng thành vòng cung trên trời; 137 chữ to nghiêng lao tới; 274 chữ khối xanh phông Minecraft, to, giãn ngang ở mép màn hình. Mọi kiểu / hiệu ứng này mod đã có (Rải rác, Trời, Dải cong, Bay 3D, lấp lánh, chữ khối, phông Minecraft). Điểm khác duy nhất: trong video chữ nằm trong thế giới, quay đầu thì chữ ở lại; mod cũ dính màn hình.
+
+**Đã làm**
+- `ui/Camera3D`: thêm `unproject` (ngược của `project`), `pxPerBlockAt`, `forward`.
+- `ui/WorldAnchor` (mới, Java thuần): giữ camera lúc chữ hiện, đổi toạ độ màn hình tham chiếu -> điểm thế giới -> màn hình hiện tại; tính cỡ theo khoảng cách thật, nghiêng khi đi ngang, giãn ngang ở mép màn hình, mờ khi sát camera / nhìn đúng cạnh.
+- `ui/WorldCam` (mới): chụp camera người chơi (góc nhìn thứ 1 và thứ 3).
+- `ui/World3DLyrics`: chữ và nốt nhạc đóng đinh vào thế giới (neo theo chỉ số chữ, bỏ neo khi sang dòng mới), bỏ lệch mềm theo xoay đầu, chữ từng ký tự cũng nghiêng được.
+- `ui/TPhatHud` (Chữ Bay): mỗi chữ thả ra có neo riêng.
+- `ui/LyricShapes`, `ui/LyricLayout`: chỉ sửa chú thích. Phiên bản 1.7.2 (`gradle.properties`, `TPhatClient.VERSION`), README.
+
+**Nguyên nhân lỗi cũ:** bố cục chữ và vẽ chữ đều theo toạ độ màn hình (kẹp trong khung hình, lệch mềm theo xoay đầu) nên chữ không bao giờ ở lại thế giới.
+
+**Kiểm tra:** `WorldAnchorTest` 1393/1393, `AnchorIntegrationTest` 12.941/12.941 (15 kiểu chữ: camera đứng yên chữ đúng bố cục cũ; quay 80° chữ trượt đi), `LyricCoreTest` 29/29, `ShapesTest` 10/10; biên dịch với API Minecraft thiếu: không có lỗi mới ngoài thiếu thư viện (đã thử chèn lỗi cố ý để chắc trình biên dịch bắt được). **Chưa build .jar / chưa chạy trong game.**
+
+**Cần bạn xác nhận khi build:** `Entity.getCameraPosVec(float)`, `GameOptions.getPerspective()` + `Perspective.isFirstPerson()/isFrontView()`, `GameOptions.getFov().getValue()` (đều trong `ui/WorldCam`). Nếu lỗi biên dịch, gửi nguyên văn lỗi để sửa.

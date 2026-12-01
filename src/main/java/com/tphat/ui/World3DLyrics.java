@@ -12,16 +12,17 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.text.Text;
 
 import java.text.Normalizer;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * Lời 3D: chữ hiện đúng lúc đang hát theo 14 kiểu xuất hiện (LyricShapes), luôn nằm trong khung hình
- * của người chơi dù đổi góc nhìn (kể cả góc nhìn thứ 3), có lệch mềm theo xoay đầu để tạo cảm giác chiều sâu,
- * quầng sáng đậm hơn ban đêm. Kiểu xuất hiện, phông (22), màu chữ / màu quầng sáng, vị trí, cỡ, độ toả,
- * quầng sáng chỉnh được ở tab Lời 3D.
+ * Lời 3D: chữ hiện đúng lúc đang hát theo 14 kiểu xuất hiện (LyricShapes), quầng sáng đậm hơn ban đêm.
+ * Chữ KHÔNG dính vào màn hình: mỗi chữ hiện ra ngay trước mặt người chơi rồi được đóng đinh vào thế giới
+ * ({@link WorldAnchor}), quay đầu thì chữ trượt đi theo, đi tới thì to dần, đi xa thì nhỏ dần (kể cả góc nhìn
+ * thứ 3). Kiểu xuất hiện, phông (22), màu chữ / màu quầng sáng, vị trí, cỡ, độ toả, quầng sáng chỉnh được ở tab Lời 3D.
  */
 public final class World3DLyrics {
     private static final String NOTE = "\u266A";
@@ -44,14 +45,18 @@ public final class World3DLyrics {
 
     // vị trí phát ngoại suy giữa hai lần AudioEngine cập nhật
     private long lastPos = -1, lastPosNs;
-    private float smYaw, smPitch, nightF, aimF;
-    private boolean camInit;
+    private float nightF, aimF;
     private Track lastTrack;
+
+    /** Neo vào thế giới của dòng đang hát: theo chỉ số chữ (mỗi chữ neo đúng lúc nó hiện ra); khoá NOTE_KEY cho nốt nhạc. */
+    private final Map<Integer, WorldAnchor> anchors = new HashMap<>();
+    private final WorldAnchor.Out anchorOut = new WorldAnchor.Out();
+    private static final int NOTE_KEY = -1;
 
     public void clear() {
         cacheIdx = -2;
-        camInit = false;
         lastPos = -1;
+        anchors.clear();
     }
 
     private float width(TextRenderer tr, String str, int font, boolean bold) {
@@ -92,36 +97,6 @@ public final class World3DLyrics {
         return reported + Math.min(extra, 250);
     }
 
-    private void updateSway(MinecraftClient mc, float tickDelta, float dt, int sw) {
-        Entity e = mc.getCameraEntity();
-        if (e == null) e = mc.player;
-        if (e == null) {
-            params.swayX = 0;
-            params.swayY = 0;
-            return;
-        }
-        float yaw = e.getYaw(tickDelta), pitch = e.getPitch(tickDelta);
-        if (!camInit) {
-            smYaw = yaw;
-            smPitch = pitch;
-            camInit = true;
-        }
-        float dy = wrap(yaw - smYaw), dp = pitch - smPitch;
-        smYaw += dy * Math.min(1f, dt * 6f);
-        smPitch += dp * Math.min(1f, dt * 6f);
-        float k = sw / 90f * 0.6f;
-        float lim = sw * 0.06f;
-        params.swayX = Math.max(-lim, Math.min(lim, -wrap(yaw - smYaw) * k));
-        params.swayY = Math.max(-lim, Math.min(lim, -(pitch - smPitch) * k));
-    }
-
-    private static float wrap(float a) {
-        a %= 360f;
-        if (a > 180f) a -= 360f;
-        if (a < -180f) a += 360f;
-        return a;
-    }
-
     private void refreshLine(int idx, boolean upper, boolean chunk) {
         List<LyricsService.Line> ls = LyricsService.lines;
         long off = LyricsService.offsetMs;
@@ -129,6 +104,7 @@ public final class World3DLyrics {
         LyricTiming.Grid grid = LyricsService.grid;
         if (idx == cacheIdx && off == cacheOffset && ls.size() == cacheLines && upper == cacheUpper && rate == cacheRate
                 && chunk == cacheChunk && grid == cacheGrid) return;
+        if (idx != cacheIdx) anchors.clear(); // sang dòng mới: neo mới theo khung nhìn lúc đó (đổi lưới nhịp / lệch lời thì giữ neo, chữ không nhảy)
         cacheIdx = idx;
         cacheOffset = off;
         cacheLines = ls.size();
@@ -180,7 +156,6 @@ public final class World3DLyrics {
         refreshLine(idx, cfg.lyricUpper, cfg.lyricChunk && LyricShapes.chunked(cfg.lyricShape));
         if (cacheWords.length == 0) return;
 
-        updateSway(mc, tickDelta, dt, sw);
         applyParams(cfg, sh);
         nightF = Anim.smooth(nightF, CinematicHud.isNight(mc) ? 1f : 0f, dt, 2f);
         // nhịp bài (dò từ mốc lời): chữ nhún + quầng sáng đập đúng tiếng trống
@@ -192,6 +167,9 @@ public final class World3DLyrics {
         final boolean bold = cfg.lyricBold;
         List<LyricShapes.Piece> pcs = LyricShapes.compute(cfg.lyricShape, cacheWords, s -> width(tr, s, font, bold),
                 real, cacheEnd, cacheIdx, params, sw, sh);
+        // đóng đinh vào thế giới: bố cục ở trên chỉ là chỗ chữ HIỆN RA trước mặt người chơi
+        Camera3D cam = WorldCam.capture(mc, tickDelta, sw, sh);
+        if (cam != null) pcs = anchorPieces(pcs, cam, sw, sh);
         float glow = cfg.lyricGlow * (0.6f + 0.9f * nightF) + (cfg.lyricStyle == 1 ? 0.3f : 0f) + 0.4f * beat * cfg.lyricBeat * cfg.lyricGlow;
         LyricColors.Spec sp = spec(cfg, t);
         boolean aim = mc.crosshairTarget != null && mc.crosshairTarget.getType() != HitResult.Type.MISS; // đang nhìn block / thực thể
@@ -202,11 +180,59 @@ public final class World3DLyrics {
         drawPieces(ctx, tr, pcs, font, sp, glow, nowNs / 1_000_000L, cfg, pr);
         if (cfg.lyricNotes) {
             for (LyricLayout.Item it : LyricLayout.notes(cacheStart, real, cacheIdx, params.lifeMs, params, sw, sh)) {
+                if (cam != null && !anchorNote(it, cam, sw, sh)) continue;
                 int rgb = LyricColors.text(sp, cacheIdx, 3 + (int) (it.x) % 3, 0.5f, nowNs / 1_000_000L);
                 drawText(ctx, tr, NOTE, 16, false, tr.getWidth(NOTE), it.x, it.y, it.scale, 0f, it.alpha,
                         rgb, LyricColors.glow(sp, rgb), Math.max(glow, 0.5f), 8, 2, 0f, 0f, NO_LOOK);
             }
         }
+    }
+
+    /**
+     * Đổi chữ từ toạ độ màn hình tham chiếu (bố cục) sang màn hình hiện tại. Chữ nào lần đầu hiện thì neo bằng camera
+     * hiện tại, nên nó hiện đúng chỗ bố cục đặt; từ khung sau đó chữ đứng yên trong thế giới. Chữ ở sau lưng, sát camera
+     * hoặc đã trôi hẳn ra ngoài màn hình thì bỏ qua (không vẽ).
+     */
+    private List<LyricShapes.Piece> anchorPieces(List<LyricShapes.Piece> pcs, Camera3D cam, int sw, int sh) {
+        List<LyricShapes.Piece> keep = new ArrayList<>(pcs.size());
+        for (LyricShapes.Piece pc : pcs) {
+            WorldAnchor a = anchors.get(pc.word);
+            if (a == null) {
+                if (pc.alpha < 0.02f) continue; // chưa hiện thì chưa neo
+                // chữ "gần" (depth lớn) đặt gần hơn: quay đầu / đi ngang thì chữ gần trượt nhiều hơn chữ xa
+                a = new WorldAnchor(cam, WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, pc.depth)));
+                anchors.put(pc.word, a);
+            }
+            if (!a.map(cam, pc.x, pc.y, pc.scale, anchorOut)) continue;
+            float k = pc.scale > 1e-4f ? anchorOut.scale / pc.scale : 1f;
+            float hw = pc.halfW * k, hh = pc.halfH * k;
+            if (anchorOut.x + hw < -40f || anchorOut.x - hw > sw + 40f || anchorOut.y + hh < -40f || anchorOut.y - hh > sh + 40f) continue;
+            pc.x = anchorOut.x;
+            pc.y = anchorOut.y;
+            pc.scale = anchorOut.scale;
+            pc.squash = (pc.squash > 0.05f ? pc.squash : 1f) * anchorOut.squash;
+            pc.alpha *= anchorOut.alpha;
+            pc.halfW = hw;
+            pc.halfH = hh;
+            keep.add(pc);
+        }
+        return keep;
+    }
+
+    /** Nốt nhạc bay cũng đóng đinh vào thế giới (chung một neo cho cả dòng). */
+    private boolean anchorNote(LyricLayout.Item it, Camera3D cam, int sw, int sh) {
+        WorldAnchor a = anchors.get(NOTE_KEY);
+        if (a == null) {
+            a = new WorldAnchor(cam, WorldAnchor.DEPTH);
+            anchors.put(NOTE_KEY, a);
+        }
+        if (!a.map(cam, it.x, it.y, it.scale, anchorOut)) return false;
+        if (anchorOut.x < -40f || anchorOut.x > sw + 40f || anchorOut.y < -40f || anchorOut.y > sh + 40f) return false;
+        it.x = anchorOut.x;
+        it.y = anchorOut.y;
+        it.scale = anchorOut.scale;
+        it.alpha = Math.round(it.alpha * anchorOut.alpha);
+        return it.alpha > 4;
     }
 
     private void applyParams(TPhatConfig cfg, int sh) {
@@ -332,14 +358,14 @@ public final class World3DLyrics {
                 int rgb = LyricColors.text(sp, cacheIdx, pc.word, pc.t, nowMs);
                 int gRgb = LyricColors.glow(sp, rgb);
                 float g = glow * (pc.main ? 1.25f : 1f);
+                squash = pc.squash > 0.05f ? pc.squash : 1f; // mặt chữ quay nghiêng (Bay 3D, hoặc nhìn chữ từ bên cạnh)
                 if (pc.letterFx != 0 && pc.text.length() > 1) {
                     drawLetters(ctx, tr, pc, font, bold, alpha, rgb, gRgb, g, dirs, rings, lk);
                 } else {
-                    squash = pc.squash > 0.05f ? pc.squash : 1f; // Bay 3D: mặt chữ quay nghiêng
                     drawText(ctx, tr, pc.text, font, bold, width(tr, pc.text, font, bold), pc.x, pc.y, pc.scale, pc.rot,
                             alpha, rgb, gRgb, g, dirs, rings, 0f, 0f, lk);
-                    squash = 1f;
                 }
+                squash = 1f;
                 if (cfg.lyricSparkle) sparkles(ctx, tr, pc, width(tr, pc.text, font, bold), alpha, cfg.lyricSparkleAmount, nowMs);
             }
         }
