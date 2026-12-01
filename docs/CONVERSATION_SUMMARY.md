@@ -191,3 +191,23 @@ Sửa: ui/UiFont, LyricFont, World3DLyrics, TPhatHud, TPhatScreen, DynamicIsland
 **Kiểm tra:** `WorldAnchorTest` 1393/1393, `AnchorIntegrationTest` 12.941/12.941 (15 kiểu chữ: camera đứng yên chữ đúng bố cục cũ; quay 80° chữ trượt đi), `LyricCoreTest` 29/29, `ShapesTest` 10/10; biên dịch với API Minecraft thiếu: không có lỗi mới ngoài thiếu thư viện (đã thử chèn lỗi cố ý để chắc trình biên dịch bắt được). **Chưa build .jar / chưa chạy trong game.**
 
 **Cần bạn xác nhận khi build:** `Entity.getCameraPosVec(float)`, `GameOptions.getPerspective()` + `Perspective.isFirstPerson()/isFrontView()`, `GameOptions.getFov().getValue()` (đều trong `ui/WorldCam`). Nếu lỗi biên dịch, gửi nguyên văn lỗi để sửa.
+
+
+## Phiên 12 (v1.7.3) — đi tới không còn mất chữ
+**File bạn gửi:** `TPhat-mod-source-v1_7_2.zip`, `LyricsFlow-1_0-1_21_11.jar`, `showthelyrics-2_1_1-26_3.jar` + video (`1000093283` là video bạn tự test mod; `130/131/132/136/137/138/140` là video mẫu).
+**Yêu cầu:** chữ cách người chơi quá gần, đi tới là mất luôn chưa kịp đọc; xem 2 mod mẫu để chỉnh TPhat; tùy tốc độ mà chỉnh khoảng cách, tự động.
+
+**Nguyên nhân lỗi:** `WorldAnchor` đặt chữ cố định cách camera `DEPTH / depth` = 3.75-10 khối lúc chữ hiện; đi bộ 4.3 khối/s thì sau ~1.4 giây chữ tới sát mặt (mờ khi < 2 khối, cỡ chữ bị kẹp 8x) và biến mất, trong khi chữ sống 3 giây. Video 1000093283 khớp: chữ to nhanh rồi mất khi đi tới.
+
+**Đối chiếu 2 mod mẫu:** `showthelyrics` có `speedLead3D` (đặt chữ lùi ra theo tốc độ, bù cỡ chữ), `anchorFollow3D`, `keepOnScreen3D`. `LyricsFlow` (`WorldLyrics.Placed`) có `dist` / `sizeDist` riêng từng chữ và đặt theo bề mặt trúng tia.
+
+**Đã làm**
+- `ui/MoveSpeed` (mới, Java thuần): đo tốc độ người chơi, làm mượt (lên nhanh, xuống chậm), bỏ mẫu khi tạm dừng / dịch chuyển tức thời.
+- `ui/WorldAnchor`: thêm `leadDepth` (độ xa lúc hiện theo tốc độ x thời gian sống, chữ chỉ to tối đa `maxGrow` lần, trần 120 khối) và `keepAway` (đẩy chữ ra xa dọc tia nhìn nếu bị lao sát: không to quá `maxGrow` lần, không sát hơn 3 khối). `map` tính cỡ theo độ xa ban đầu nên đúng cả khi chữ bị đẩy.
+- `ui/WorldCam`: `track` / `speed` (đo tốc độ từ vị trí mắt, không tính độ lùi góc nhìn thứ 3).
+- `ui/World3DLyrics`, `ui/TPhatHud`: neo mới dùng `leadDepth` + `keepAway` (cả nốt nhạc và Chữ Bay).
+- `config/TPhatConfig`: `lyricAutoDist` (bật, mặc định), `lyricMaxGrow` (2x). `ui/SettingsPages`: toggle + thanh trượt mới trong tab Lời 3D mục 4, có trong nút đặt lại.
+- Phiên bản 1.7.3 (`gradle.properties`, `TPhatClient.VERSION`), README, `tools/test/KeepDistanceTest.java`.
+
+**Kiểm tra:** `KeepDistanceTest` 27.054/27.054; test cũ vẫn đạt (1393, 12.941, 29, 10). Biên dịch thử phần dùng Minecraft: không có lỗi cú pháp / tên mới. **Chưa build .jar / chưa chạy trong game.**
+

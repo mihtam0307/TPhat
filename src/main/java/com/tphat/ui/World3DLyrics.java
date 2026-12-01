@@ -48,6 +48,9 @@ public final class World3DLyrics {
     private float nightF, aimF;
     private Track lastTrack;
 
+    /** Giữ khoảng cách khi di chuyển (v1.7.3): chữ to lên tối đa bao nhiêu lần (0 = tắt) và chữ sống bao nhiêu giây. */
+    private double autoGrow, anchorLifeSec = 3.0;
+
     /** Neo vào thế giới của dòng đang hát: theo chỉ số chữ (mỗi chữ neo đúng lúc nó hiện ra); khoá NOTE_KEY cho nốt nhạc. */
     private final Map<Integer, WorldAnchor> anchors = new HashMap<>();
     private final WorldAnchor.Out anchorOut = new WorldAnchor.Out();
@@ -150,6 +153,9 @@ public final class World3DLyrics {
             clear();
         }
         int sw = ctx.getScaledWindowWidth(), sh = ctx.getScaledWindowHeight();
+        WorldCam.track(mc, tickDelta); // đo tốc độ đi mỗi khung hình (kể cả lúc chưa có chữ) để chữ mới hiện ra đã đúng độ xa
+        autoGrow = cfg.lyricAutoDist ? Math.max(1.3, Math.min(4.0, cfg.lyricMaxGrow)) : 0.0;
+        anchorLifeSec = Math.max(1.0, cfg.lyricLife) + 0.3;
         // vị trí phát thật (ms) + độ hiện sớm: chữ lên trước một chút để mắt kịp đọc
         long real = extrapolate(posMs, playing, nowNs) + cfg.lyricLeadMs;
         int idx = LyricsService.indexAt(real);
@@ -199,8 +205,9 @@ public final class World3DLyrics {
             WorldAnchor a = anchors.get(pc.word);
             if (a == null) {
                 if (pc.alpha < 0.02f) continue; // chưa hiện thì chưa neo
-                // chữ "gần" (depth lớn) đặt gần hơn: quay đầu / đi ngang thì chữ gần trượt nhiều hơn chữ xa
-                a = new WorldAnchor(cam, WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, pc.depth)));
+                // chữ "gần" (depth lớn) đặt gần hơn: quay đầu / đi ngang thì chữ gần trượt nhiều hơn chữ xa;
+                // đang đi thì đặt xa hơn theo tốc độ để chữ không lao sát mặt rồi mất trước khi kịp đọc
+                a = newAnchor(cam, WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, pc.depth)));
                 anchors.put(pc.word, a);
             }
             if (!a.map(cam, pc.x, pc.y, pc.scale, anchorOut)) continue;
@@ -219,11 +226,17 @@ public final class World3DLyrics {
         return keep;
     }
 
+    /** Neo mới: độ xa mặc định base, đẩy xa hơn theo tốc độ đi hiện tại và bật giữ khoảng cách nếu cấu hình cho phép. */
+    private WorldAnchor newAnchor(Camera3D cam, double base) {
+        if (autoGrow <= 0.0) return new WorldAnchor(cam, base);
+        return new WorldAnchor(cam, WorldAnchor.leadDepth(base, WorldCam.speed(), anchorLifeSec, autoGrow)).keepAway(autoGrow);
+    }
+
     /** Nốt nhạc bay cũng đóng đinh vào thế giới (chung một neo cho cả dòng). */
     private boolean anchorNote(LyricLayout.Item it, Camera3D cam, int sw, int sh) {
         WorldAnchor a = anchors.get(NOTE_KEY);
         if (a == null) {
-            a = new WorldAnchor(cam, WorldAnchor.DEPTH);
+            a = newAnchor(cam, WorldAnchor.DEPTH);
             anchors.put(NOTE_KEY, a);
         }
         if (!a.map(cam, it.x, it.y, it.scale, anchorOut)) return false;

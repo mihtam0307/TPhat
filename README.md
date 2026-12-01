@@ -24,7 +24,7 @@ Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đ�
 gradle wrapper --gradle-version 9.2.0
 ./gradlew build
 ```
-File mod: `build/libs/tphat-1.7.2.jar` -> bỏ vào thư mục `mods`.
+File mod: `build/libs/tphat-1.7.3.jar` -> bỏ vào thư mục `mods`.
 Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
 
 ## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)
@@ -98,6 +98,16 @@ src/main/java/com/tphat/
 - Dynamic Island thật (`ui/DynamicIsland`, `ui/SmoothDraw`, `ui/IslandLyric`): bo góc mịn theo điểm ảnh thật, lò xo co giãn, lời chạy theo chữ đang hát.
 - Lời 3D không còn che block / đồ: mờ khi đè tâm ngắm, block đang nhìn, thanh đồ; vẽ dưới thanh đồ và HUD mod khác (tab Lời 3D > mục 6).
 - API cần xác nhận thêm khi build: `HudElementRegistry.attachElementBefore`, `VanillaHudElements.CROSSHAIR`, `MinecraftClient.crosshairTarget`, `Window.getScaleFactor`, `Matrix3x2fStack.m00/m01`.
+
+
+## v1.7.3 — Đi tới không còn mất chữ (tự giữ khoảng cách theo tốc độ)
+- **Lỗi cũ**: chữ đóng đinh trong thế giới ở cách người chơi chỉ ~4-10 khối. Đi bộ (4.3 khối/s) thì sau ~1.5 giây chữ đã đi qua mặt và biến mất, chạy / elytra còn nhanh hơn, nên chưa kịp đọc.
+- **Cách mới** (`ui/WorldAnchor.leadDepth/keepAway`, `ui/MoveSpeed`, `ui/WorldCam.track`): mod đo tốc độ di chuyển của người chơi mỗi khung hình (làm mượt: tăng tốc bắt kịp nhanh, giảm tốc thả chậm). Chữ mới hiện ra được đặt xa hơn theo tốc độ đó (đứng yên: như cũ; đi bộ ~26 khối; chạy ~34; tối đa 120) sao cho tới hết thời gian hiện chữ vẫn chỉ to lên tối đa 2 lần. Cỡ chữ lúc hiện vẫn đúng bố cục (bù theo độ xa) nên chữ không nhỏ đi. Nếu người chơi tăng tốc giữa chừng (elytra, ngựa, thuyền...) thì chữ bị đẩy ra xa dọc hướng nhìn để không bao giờ to quá mức cho phép / sát hơn 3 khối.
+- Đứng yên hoặc đi rất chậm: chữ đứng yên trong thế giới giống hệt v1.7.2. Quay đầu vẫn trượt chữ như cũ; chữ ở mép màn hình đi tới vẫn bay ra mép như chữ thật.
+- Cài đặt mới (tab Lời 3D > mục 4): bật/tắt **Tự Giữ Khoảng Cách Khi Di Chuyển** (mặc định bật) và thanh **Chữ To Lên Tối Đa Khi Đi Tới** (1.3x-4x, mặc định 2x; nhỏ hơn = chữ giữ xa hơn). Áp dụng cho Lời 3D (cả nốt nhạc) và Chữ Bay.
+- Đối chiếu 2 mod mẫu: `showthelyrics` có "Speed Lead" (đặt chữ lùi ra theo tốc độ, bù cỡ chữ); `LyricsFlow` đặt chữ theo khoảng cách tới bề mặt có `dist` riêng từng chữ. TPhat dùng ý tưởng của showthelyrics nhưng tự động hoàn toàn và có chặn mức phóng to.
+- Test độc lập: `tools/test/KeepDistanceTest.java` (27.054 kiểm tra: độ xa theo tốc độ, đi thẳng tới chữ ở mọi tốc độ / thời gian sống / mức phóng to, tăng tốc giữa chừng, đi chậm giống hệt cũ, đo tốc độ). Bộ test cũ vẫn đạt: `WorldAnchorTest` 1393, `AnchorIntegrationTest` 12.941, `LyricCoreTest` 29, `ShapesTest` 10. **Chưa build .jar / chưa chạy trong game.**
+- API cần xác nhận khi build: chỉ dùng lại `Entity.getCameraPosVec(float)` đã có trong `ui/WorldCam`; không thêm API Minecraft mới.
 
 
 ## v1.7.2 — Chữ đứng yên trong thế giới (hết dính màn hình)

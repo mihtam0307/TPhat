@@ -241,7 +241,17 @@ public final class TPhatHud implements HudElement {
         float rot = -side * 0.10f + (rnd.nextFloat() - 0.5f) * 0.14f;
         float squash = 1f - Math.abs(side) * 0.22f;
         // đóng đinh vào thế giới ngay chỗ chữ hiện ra; chữ "gần" (z lớn) đặt gần camera hơn
-        WorldAnchor anchor = cam == null ? null : new WorldAnchor(cam, WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, z)));
+        // đang đi thì đặt xa hơn theo tốc độ (kịp đọc), giữ khoảng cách nếu chữ bị lao sát
+        WorldAnchor anchor = null;
+        if (cam != null) {
+            double base = WorldAnchor.DEPTH / Math.max(0.6f, Math.min(1.6f, z));
+            if (cfg.lyricAutoDist) {
+                double grow = Math.max(1.3, Math.min(4.0, cfg.lyricMaxGrow));
+                anchor = new WorldAnchor(cam, WorldAnchor.leadDepth(base, WorldCam.speed(), life / 1e9 + 0.3, grow)).keepAway(grow);
+            } else {
+                anchor = new WorldAnchor(cam, base);
+            }
+        }
         words.add(new Word(text, fx, fy, z * 1.7f * cfg.lyricScale, rgb, now, life,
                 (rnd.nextFloat() - 0.5f) * 6f, -2f - rnd.nextFloat() * 4f, rot, squash, anchor));
         while (words.size() > 40) words.remove(0);

@@ -85,6 +85,8 @@ public final class TPhatConfig {
     public boolean lyricEmphasis = true; // chữ phụ (và, mà, the...) nhỏ lại, chữ nhấn cuối vế to ra
     public float lyricClear = 0.8f;      // v1.7.0: 0 tắt .. 1: chữ mờ đi khi đè lên tâm ngắm / block đang nhìn / thanh đồ / HUD mod khác
     public boolean lyricUnderHud = true; // v1.7.0: vẽ Lời 3D DƯỚI thanh đồ, thanh máu và HUD của mod khác (không đè lên đồ)
+    public boolean lyricAutoDist = true; // v1.7.3: đi tới thì chữ tự đặt xa hơn theo tốc độ (kịp đọc, không lao sát mặt rồi mất)
+    public float lyricMaxGrow = 2f;      // v1.7.3: chữ được to lên tối đa bao nhiêu lần khi đi tới (1.3-4); nhỏ hơn = chữ giữ xa hơn
     public float lyricBeat = 0.6f;       // 0 tắt .. 1.5: chữ nhún / quầng sáng đập theo nhịp bài (dò từ mốc lời)
 
     // ---- HUD ----

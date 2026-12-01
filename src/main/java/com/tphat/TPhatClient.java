@@ -34,7 +34,7 @@ import org.lwjgl.glfw.GLFW;
 public class TPhatClient implements ClientModInitializer {
     public static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger("TPhat");
     public static final String MOD_ID = "tphat";
-    public static final String VERSION = "1.7.2";
+    public static final String VERSION = "1.7.3";
     private static KeyBinding openKey, pauseKey, nextKey, prevKey;
     private static final Companion CHAT_PET = new Companion();
     private static long lastChatNs;

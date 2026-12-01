@@ -371,6 +371,7 @@ final class SettingsPages {
                     c.lyricOutline = d.lyricOutline; c.lyricOutlineColor = d.lyricOutlineColor; c.lyricOpacity = d.lyricOpacity; c.lyricExtrude = d.lyricExtrude; c.lyricReflect = d.lyricReflect;
                     c.lyricSparkle = d.lyricSparkle; c.lyricSparkleAmount = d.lyricSparkleAmount; c.lyricLeadMs = d.lyricLeadMs; c.lyricWordSync = d.lyricWordSync;
                     c.lyricChunk = d.lyricChunk; c.lyricClear = d.lyricClear; c.lyricUnderHud = d.lyricUnderHud; c.lyricAvoid = d.lyricAvoid; c.lyricEmphasis = d.lyricEmphasis; c.lyricBeat = d.lyricBeat;
+                    c.lyricAutoDist = d.lyricAutoDist; c.lyricMaxGrow = d.lyricMaxGrow;
                 });
         k.sec(L.t("1. CHẾ ĐỘ & 14 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 14 3D TEXT APPEAR STYLES"));
         k.cycle(Icons.LYRIC, 0xA855F7, L.t("Chế Độ Lời", "Lyrics Mode"),
@@ -440,6 +441,9 @@ final class SettingsPages {
         k.slider(Icons.TEXT, 0xA855F7, () -> L.t("Cỡ Chữ 3D", "3D Text Size") + " (" + String.format("%.1fx", c.lyricScale) + ")", norm(c.lyricScale, 0.6, 1.8), v -> c.lyricScale = (float) den(v, 0.6, 1.8));
         k.slider(Icons.SPARK, 0xA855F7, () -> L.t("Độ Toả", "Spread") + " (" + String.format("%.1f", c.lyricSpread) + ")", norm(c.lyricSpread, 0.3, 2), v -> c.lyricSpread = (float) den(v, 0.3, 2));
         k.slider(Icons.SPARK, 0xA855F7, () -> L.t("Thời Gian Hiện", "Lifetime") + " (" + String.format("%.1fs", c.lyricLife) + ")", norm(c.lyricLife, 1.5, 6), v -> c.lyricLife = (float) den(v, 1.5, 6));
+        k.toggle(Icons.MOVE, 0xA855F7, L.t("Tự Giữ Khoảng Cách Khi Di Chuyển", "Auto Keep Distance While Moving"), () -> c.lyricAutoDist, () -> c.lyricAutoDist = !c.lyricAutoDist);
+        k.slider(Icons.MOVE, 0xA855F7, () -> L.t("Chữ To Lên Tối Đa Khi Đi Tới", "Max Growth When Walking Forward") + " (" + String.format("%.1fx", c.lyricMaxGrow) + ")",
+                norm(c.lyricMaxGrow, 1.3, 4), v -> c.lyricMaxGrow = (float) den(v, 1.3, 4));
         k.slider(Icons.BRIGHT, 0xA855F7, () -> L.t("Quầng Sáng", "Glow") + " (" + Math.round(c.lyricGlow * 100) + "%)", norm(c.lyricGlow, 0, 1.5), v -> c.lyricGlow = (float) den(v, 0, 1.5));
         k.toggle(Icons.NOTE, 0xA855F7, L.t("Nốt Nhạc Bay", "Floating Notes"), () -> c.lyricNotes, () -> c.lyricNotes = !c.lyricNotes);
         k.sec(L.t("5. HIỆU ỨNG CHỮ NÂNG CAO", "5. ADVANCED TEXT EFFECTS"));

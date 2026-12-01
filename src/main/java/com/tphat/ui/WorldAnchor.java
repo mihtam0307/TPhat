@@ -12,6 +12,10 @@ package com.tphat.ui;
 public final class WorldAnchor {
     /** Độ xa mặc định của chữ (khối) tính từ camera lúc chữ hiện. */
     public static final double DEPTH = 6.0;
+    /** Độ xa tối đa khi chữ được đặt lùi ra theo tốc độ (khối). */
+    public static final double MAX_DEPTH = 120.0;
+    /** Chữ không bị đẩy sát hơn mức này tới camera (khối): gần hơn thì bắt đầu mờ đi. */
+    private static final double MIN_DIST = 3.0;
 
     /** Kết quả đổi toạ độ (dùng lại một đối tượng để không tạo rác mỗi khung hình). */
     public static final class Out {
@@ -23,11 +27,38 @@ public final class WorldAnchor {
 
     private final Camera3D ref;
     private final double depth;
+    /** Độ dời của chữ trong thế giới: tăng dần khi chữ bị đẩy ra xa vì người chơi lao tới (xem {@link #keepAway}). */
+    private double dx, dy, dz;
+    /** Chữ được phóng to tối đa bao nhiêu lần so với lúc hiện ra; 0 = tắt (chữ đứng yên hẳn trong thế giới). */
+    private double keepGrow;
 
     /** @param ref camera lúc chữ hiện ra (phải là bản chụp riêng, không dùng lại cho khung hình sau) */
     public WorldAnchor(Camera3D ref, double depth) {
         this.ref = ref;
         this.depth = Math.max(0.5, depth);
+    }
+
+    /**
+     * Độ xa nên đặt chữ lúc hiện ra để người chơi kịp đọc dù đang đi: trong life giây chữ sống, người chơi đi được
+     * speed * life khối, nên chữ phải ở xa tới mức khi đó vẫn còn cách ít nhất 1/maxGrow độ xa ban đầu (chữ to lên tối đa
+     * maxGrow lần). Đứng yên hoặc đi rất chậm thì giữ nguyên độ xa mặc định base. Cỡ chữ lúc hiện ra vẫn đúng bố cục
+     * (bù theo độ xa) nên đặt xa hơn không làm chữ nhỏ đi.
+     */
+    public static double leadDepth(double base, double speed, double lifeSec, double maxGrow) {
+        if (maxGrow <= 1.05 || speed <= 0.05) return base;
+        double travel = speed * Math.max(0.5, lifeSec);
+        double need = travel * maxGrow / (maxGrow - 1.0);
+        return Math.max(base, Math.min(MAX_DEPTH, need));
+    }
+
+    /**
+     * Bật giữ khoảng cách: nếu người chơi lao tới nhanh hơn dự tính (tăng tốc giữa chừng, elytra, ngựa...) thì chữ bị đẩy
+     * ra xa theo đúng hướng nhìn chữ, để nó không bao giờ to quá maxGrow lần hay sát hơn {@value #MIN_DIST} khối.
+     * Đi chậm thì không đẩy gì cả, chữ vẫn đứng yên trong thế giới. maxGrow &lt;= 1.05 thì tắt.
+     */
+    public WorldAnchor keepAway(double maxGrow) {
+        this.keepGrow = maxGrow > 1.05 ? maxGrow : 0.0;
+        return this;
     }
 
     /** {to hơn, giãn ngang} của điểm w khi nhìn từ camera c (cz = độ sâu của w theo trục nhìn của c). */
@@ -49,13 +80,29 @@ public final class WorldAnchor {
      * @return false nếu chữ đang ở sau lưng / quá sát camera / nhìn đúng cạnh (không vẽ)
      */
     public boolean map(Camera3D now, float x, float y, float scale, Out o) {
-        double[] w = ref.unproject(x, y, depth);
+        double[] w0 = ref.unproject(x, y, depth); // chỗ chữ hiện ra (chưa tính độ dời)
+        double nx = ref.px - w0[0], ny = ref.py - w0[1], nz = ref.pz - w0[2];
+        double dn = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        double[] w = {w0[0] + dx, w0[1] + dy, w0[2] + dz};
+        if (keepGrow > 0.0 && dn > 1e-6) {
+            double vx = w[0] - now.px, vy = w[1] - now.py, vz = w[2] - now.pz;
+            double d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+            double minD = Math.min(dn, Math.max(dn / keepGrow, MIN_DIST));
+            if (d < minD && d > 1e-6) { // quá sát: đẩy ra xa dọc tia nhìn tới chữ (vị trí trên màn hình giữ nguyên)
+                double push = (minD - d) / d;
+                dx += vx * push;
+                dy += vy * push;
+                dz += vz * push;
+                w[0] += vx * push;
+                w[1] += vy * push;
+                w[2] += vz * push;
+            }
+        }
         Camera3D.Hit h = now.project(w[0], w[1], w[2]);
         if (h == null) return false;
         // tấm chữ lúc đầu quay mặt về camera cũ; đi lệch sang bên thì nhìn nghiêng (bẹp ngang)
-        double nx = ref.px - w[0], ny = ref.py - w[1], nz = ref.pz - w[2];
         double rx = now.px - w[0], ry = now.py - w[1], rz = now.pz - w[2];
-        double dn = Math.sqrt(nx * nx + ny * ny + nz * nz), dr = Math.sqrt(rx * rx + ry * ry + rz * rz);
+        double dr = Math.sqrt(rx * rx + ry * ry + rz * rz);
         // cỡ chữ tỉ lệ nghịch với khoảng cách thật tới camera (chữ luôn quay mặt về camera nên không dùng độ sâu theo trục nhìn:
         // quay đầu thuần tuý thì chữ không được to nhỏ), nhân thêm tỉ lệ nếu đổi cỡ cửa sổ / FOV
         float k = dn < 1e-6 || dr < 1e-6 ? 1f
@@ -66,7 +113,7 @@ public final class WorldAnchor {
         // phối cảnh kính góc rộng: tấm chữ phẳng lệch khỏi trục nhìn thì to hơn và giãn ngang (như chữ thật trong game,
         // thấy rõ ở mép màn hình trong video mẫu). Tính tương đối so với lúc chữ hiện ra, nên lúc vừa hiện chữ đúng
         // như bố cục; giới hạn nhẹ để chữ vẫn dễ đọc.
-        double[] sn = stretch(now, w, h.depth()), sr = stretch(ref, w, depth);
+        double[] sn = stretch(now, w, h.depth()), sr = stretch(ref, w0, depth);
         float grow = (float) (sn[0] / sr[0]), wide = (float) (sn[1] / sr[1]);
         o.scale = scale * Math.max(0.04f, Math.min(8f, k * grow));
         double c = dn < 1e-6 || dr < 1e-6 ? 1.0 : Math.abs((nx * rx + ny * ry + nz * rz) / (dn * dr));
