@@ -211,3 +211,23 @@ Sửa: ui/UiFont, LyricFont, World3DLyrics, TPhatHud, TPhatScreen, DynamicIsland
 
 **Kiểm tra:** `KeepDistanceTest` 27.054/27.054; test cũ vẫn đạt (1393, 12.941, 29, 10). Biên dịch thử phần dùng Minecraft: không có lỗi cú pháp / tên mới. **Chưa build .jar / chưa chạy trong game.**
 
+
+
+## Phiên 13 (v1.7.4) — nhạc tải được nhưng không chạy (đứng ở 0:00)
+**File bạn gửi:** `TPhat-mod-source-v1_7_3.zip`.
+**Yêu cầu:** hỏi vì sao lúc phát được lúc không; làm rõ: bài đã tải nhưng không chạy, đồng hồ giây không nhích.
+**Lưu ý:** ban đầu mình hiểu nhầm "hát" là hiện lời; thực ra là PHÁT NHẠC.
+
+**Nguyên nhân (suy ra từ code, chưa tái hiện trong game):** nhạc kẹt TRƯỚC khi ra tiếng đầu mà không báo bước nào, đứng im "Đang tải...":
+1. Lấy link YouTube (NewPipe) hoặc tải gói đầu bị treo, không có hạn chót tổng.
+2. `AlSink` (OpenAL của game, launcher điện thoại): loa nhận dữ liệu nhưng không phát -> hàng đợi đầy -> `write()` chờ mãi, giây không nhích, không báo lỗi.
+v1.7.3 không đụng code phát nhạc (lần sửa cuối v1.7.1).
+
+**Đã sửa**
+- `audio/AudioEngine`: báo từng bước ("Đang lấy link nhạc..." -> "Đang mở loa..." -> "Đang tải nhạc...") để thấy kẹt ở đâu; đồng hồ chống kẹt 40 giây: chưa có tiếng đầu thì đóng luồng và thử lại (tối đa như cũ), báo lý do rõ.
+- `audio/AlSink` + `audio/SinkStalledException` (mới): đầy hàng đợi mà loa không trả buffer quá 4 giây -> báo "Loa không phát (OpenAL đứng...)" -> `AudioEngine` mở lại loa và nối tiếp đúng vị trí (cả nhạc trong máy).
+- Nâng phiên bản 1.7.4 (`gradle.properties`, `TPhatClient.VERSION`, README).
+
+**Kiểm tra:** biên dịch `AudioEngine` + `AlSink` với OpenAL giả: không lỗi (đã chèn lỗi cố ý để chắc trình biên dịch bắt được). Thử `AlSink` với OpenAL giả: loa chạy bình thường 300 buffer không báo nhầm; loa đứng -> báo đúng sau 4,0 giây; tạm dừng 5 giây rồi tiếp tục không báo nhầm. **Chưa build .jar / chưa chạy trong game.**
+
+**Cần bạn thử:** khi nhạc đứng, dòng trạng thái ở màn hình phát nhạc sẽ ghi bước đang kẹt. Gửi dòng đó nếu vẫn lỗi.

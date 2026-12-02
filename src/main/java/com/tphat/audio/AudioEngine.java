@@ -214,9 +214,13 @@ public final class AudioEngine {
 
     private static final int R_END = 0, R_CANCEL = 1, R_FAIL = 2, R_DROPPED = 3, R_FATAL = 4;
     private static final int MAX_TRIES = 4;
+    /** Mở xong nguồn + loa mà quá lâu vẫn chưa có tiếng đầu tiên (mạng treo, YouTube không trả dữ liệu): đóng luồng để thử lại. */
+    private static final long FIRST_DATA_TIMEOUT_MS = 40_000;
     /** Số bài liên tiếp lỗi hẳn: chặn vòng lặp tự sang bài khi mất mạng hoàn toàn. */
     private int failStreak;
     private volatile String failMsg = "";
+    /** Đồng hồ chống kẹt đã đóng luồng vì mãi chưa có tiếng đầu tiên. */
+    private volatile boolean stalledFirst;
 
     /** Phát một bài, tự thử lại khi mất mạng / lỗi tạm thời (nối lại đúng vị trí), hết cách thì sang bài kế. */
     private void run(Track t, long startMs, int gen) {
@@ -248,21 +252,54 @@ public final class AudioEngine {
         }
     }
 
+    /** Báo đang ở bước nào (để biết kẹt ở đâu); không đè dòng "Mất kết nối, đang thử lại" của vòng thử lại. */
+    private void stage(int gen, String s) {
+        if (gen == generation && !status.startsWith("Mất kết nối")) status = s;
+    }
+
     private int playOnce(Track t, long startMs, int gen) {
         PcmSource src = null;
         AudioSink sk = null;
+        Thread watchdog = null;
         try {
+            stage(gen, t.isLocal() ? "Đang mở file nhạc..." : "Đang lấy link nhạc...");
             src = Sources.open(t, startMs);
             synchronized (this) {
                 if (gen != generation) return R_CANCEL;
                 source = src;
             }
             final int rate = src.sampleRate();
+            stage(gen, "Đang mở loa...");
             sk = Sinks.open(rate, TPhatConfig.get().audioOutput);
             synchronized (this) {
                 if (gen != generation) return R_CANCEL;
                 sink = sk;
             }
+            stage(gen, t.isLocal() ? "Đang đọc file nhạc..." : "Đang tải nhạc...");
+            // đồng hồ chống kẹt: chưa có tiếng đầu sau FIRST_DATA_TIMEOUT_MS thì đóng luồng, vòng thử lại sẽ mở lại từ đầu
+            final PcmSource wSrc = src;
+            final AudioSink wSk = sk;
+            watchdog = new Thread(() -> {
+                try {
+                    Thread.sleep(FIRST_DATA_TIMEOUT_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+                if (gen != generation) return;
+                failMsg = "Nhạc không tải được sau " + FIRST_DATA_TIMEOUT_MS / 1000 + " giây (mạng chậm hoặc YouTube không trả dữ liệu)";
+                stalledFirst = true;
+                try {
+                    wSrc.close();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    wSk.close();
+                } catch (Throwable ignored) {
+                }
+            }, "TPhat-Watchdog");
+            watchdog.setDaemon(true);
+            stalledFirst = false;
+            watchdog.start();
 
             byte[] buf = new byte[4096];
             AudioFx fx = new AudioFx();
@@ -275,6 +312,7 @@ public final class AudioEngine {
                     status = "";
                     first = false;
                     failStreak = 0;
+                    watchdog.interrupt(); // đã có tiếng: tắt đồng hồ chống kẹt
                 }
                 while (paused && gen == generation) {
                     if (!sinkPaused) {
@@ -299,6 +337,7 @@ public final class AudioEngine {
             }
             if (gen != generation) return R_CANCEL;
             if (first) {
+                if (stalledFirst) return R_FAIL; // đồng hồ chống kẹt đã đóng luồng, giữ lý do nó đã ghi
                 failMsg = t.isLocal() ? "Không đọc được file nhạc" : "Không phát được bài này (kiểm tra mạng hoặc thử bài khác)";
                 return t.isLocal() ? R_FATAL : R_FAIL;
             }
@@ -313,10 +352,13 @@ public final class AudioEngine {
             return R_CANCEL;
         } catch (Throwable e) { // gồm cả NoClassDefFoundError khi thiếu thư viện trên máy
             if (gen != generation) return R_CANCEL;
+            if (stalledFirst) return R_FAIL; // đồng hồ chống kẹt đã đóng luồng (failMsg đã ghi lý do): thử lại
             failMsg = "Lỗi phát: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            if (e instanceof SinkStalledException) return R_FAIL; // loa đứng: mở lại loa, nối tiếp đúng vị trí (cả nhạc trong máy)
             // file trong máy / thiếu thư viện thì thử lại vô ích
             return t.isLocal() || e instanceof LinkageError ? R_FATAL : R_FAIL;
         } finally {
+            if (watchdog != null) watchdog.interrupt();
             if (sk != null) sk.close();
             if (src != null) src.close();
         }

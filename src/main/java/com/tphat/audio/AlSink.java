@@ -26,6 +26,10 @@ public final class AlSink implements AudioSink {
     private int rate;
     private volatile boolean closed, userPaused;
     private ByteBuffer direct;
+    /** Lần cuối OpenAL trả buffer đã phát xong hoặc mình đẩy thêm buffer (ns); dùng để biết loa có đứng không. */
+    private long progressNs;
+    /** Loa không trả buffer nào quá lâu thì coi là đứng (đang phát bình thường thì ~0,09 giây có một buffer). */
+    private static final long STALL_NS = 4_000_000_000L;
 
     @Override
     public void open(int sampleRate) throws Exception {
@@ -44,10 +48,12 @@ public final class AlSink implements AudioSink {
         direct = BufferUtils.createByteBuffer(CHUNK * 4);
         int err = AL10.alGetError();
         if (err != AL10.AL_NO_ERROR) throw new IllegalStateException("OpenAL lỗi " + err);
+        progressNs = System.nanoTime();
     }
 
     private void reclaim() {
         int n = AL10.alGetSourcei(src, AL10.AL_BUFFERS_PROCESSED);
+        if (n > 0) progressNs = System.nanoTime();
         for (int i = 0; i < n && !queued.isEmpty(); i++) {
             int id = AL10.alSourceUnqueueBuffers(src);
             int idx = -1;
@@ -66,6 +72,10 @@ public final class AlSink implements AudioSink {
             reclaim();
             if (free.isEmpty()) {
                 ensurePlaying();
+                // đầy hàng đợi mà loa mãi không trả buffer: OpenAL đứng (hay gặp trên launcher điện thoại) -> báo để mở lại loa
+                if (!userPaused && System.nanoTime() - progressNs > STALL_NS) {
+                    throw new SinkStalledException("Loa không phát (OpenAL đứng quá 4 giây)");
+                }
                 Thread.sleep(4);
                 continue;
             }
@@ -106,6 +116,7 @@ public final class AlSink implements AudioSink {
     @Override
     public void resume() {
         userPaused = false;
+        progressNs = System.nanoTime(); // vừa tạm dừng xong: tính lại mốc đứng
         if (!closed) AL10.alSourcePlay(src);
     }
 
