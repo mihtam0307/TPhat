@@ -21,6 +21,33 @@ public final class GlyphText {
     /** Từ cỡ em (điểm ảnh thật) này trở lên dùng trang ảnh lớn. */
     private static final float BIG_FROM = 40f;
 
+    // ---------- chuẩn hoá ----------
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> NFC = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Chuẩn hoá NFC. Chuỗi chỉ gồm ký tự dưới U+0300 (ASCII, Latin có dấu dựng sẵn) luôn đã chuẩn nên trả về ngay;
+     * chuỗi còn lại (vd. tiếng Việt dấu tổ hợp) chuẩn hoá một lần rồi nhớ lại, thay vì làm lại ở mỗi khung hình.
+     */
+    static String nfc(String s) {
+        int n = s.length();
+        boolean plain = true;
+        for (int i = 0; i < n; i++) {
+            if (s.charAt(i) >= 0x300) {
+                plain = false;
+                break;
+            }
+        }
+        if (plain) return s;
+        String r = NFC.get(s);
+        if (r == null) {
+            r = Normalizer.normalize(s, Normalizer.Form.NFC);
+            if (NFC.size() > 4000) NFC.clear();
+            NFC.put(s, r);
+        }
+        return r;
+    }
+
     // ---------- đo ----------
 
     /** Cỡ em (đơn vị GUI) của phông này ở cỡ 1. */
@@ -31,7 +58,7 @@ public final class GlyphText {
     /** Bề rộng chuỗi (đơn vị GUI, cỡ 1). */
     public static float width(String s, GlyphFont f, boolean bold) {
         if (s == null || s.isEmpty()) return 0f;
-        s = Normalizer.normalize(s, Normalizer.Form.NFC);
+        s = nfc(s);
         float em = em(f);
         float w = 0f;
         int n = 0;
@@ -100,7 +127,7 @@ public final class GlyphText {
         }
         GlyphFont.Page pg = f.page(which);
         if (pg == null) return false;
-        s = Normalizer.normalize(s, Normalizer.Form.NFC);
+        s = nfc(s);
         final float k = emU / emPx; // đơn vị GUI trên một điểm ảnh của trang ảnh
         var m = c.getMatrices();
         m.pushMatrix();

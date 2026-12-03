@@ -24,7 +24,7 @@ Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đ�
 gradle wrapper --gradle-version 9.2.0
 ./gradlew build
 ```
-File mod: `build/libs/tphat-1.7.4.jar` -> bỏ vào thư mục `mods`.
+File mod: `build/libs/tphat-1.7.6.jar` -> bỏ vào thư mục `mods`.
 Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
 
 ## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)

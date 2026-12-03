@@ -313,7 +313,7 @@ public final class TPhatHud implements HudElement {
     // ---------- thanh trên cùng (6 kiểu) ----------
     private void renderBar(DrawContext c, TextRenderer tr, float dt, long now, TPhatConfig cfg, Track t, float level, boolean playing) {
         boolean flash = cfg.islandExpand && now < flashUntil;
-        expand = Anim.smooth(expand, (playing || flash) ? 1f : 0f, dt, 9f);
+        expand = Anim.smooth(expand, (playing || flash || cfg.islandAlways) ? 1f : 0f, dt, 9f);
         float e = Anim.easeOutCubic(expand);
         float big = flash ? Anim.easeOutCubic(Anim.clamp01((flashUntil - now) / 600_000_000f)) : 0f;
         float beat = cfg.islandBeat ? 1f + 0.05f * pulse : 1f;

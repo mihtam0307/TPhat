@@ -53,7 +53,9 @@ public class TPhatScreen extends Screen {
         int dy;          // y đang vẽ (sau cuộn)
     }
 
-    static final int R_FIXED = 0, R_CONTENT = 1, R_SIDE = 2;
+    static final int R_FIXED = 0, R_CONTENT = 1, R_SIDE = 2, R_NAV = 3;
+    /** Số vùng (R_FIXED không cuộn). */
+    static final int REGIONS = 4;
 
     private static Page lastPage = Page.HOME;
     private static SettingsPages.Sub lastSub = SettingsPages.Sub.GUI;
@@ -74,9 +76,9 @@ public class TPhatScreen extends Screen {
     // bố cục
     int wx, wy, ww, wh, sbW, cx0, cw, top, barY, barH, RH, SH;
     final List<Item> items = new ArrayList<>();
-    final int[][] clip = new int[3][4];
-    final int[] bottom = new int[3];
-    final float[] scroll = new float[3], scrollT = new float[3];
+    final int[][] clip = new int[REGIONS][4];
+    final int[] bottom = new int[REGIONS];
+    final float[] scroll = new float[REGIONS], scrollT = new float[REGIONS];
     private int seenSig;
     boolean needRebuild;
     private String toast = "";
@@ -95,7 +97,7 @@ public class TPhatScreen extends Screen {
     private int sbDrag = -1;
     private float sbGrab;
     /** Bề rộng thanh cuộn (điểm GUI); khi rê chuột / đang kéo nở thêm SB_GROW. */
-    private static final int SB_W = 6, SB_GROW = 2;
+    static final int SB_W = 6, SB_GROW = 2;
     private int dragY;
     private Track popupTrack;
     private int popupX, popupY;
@@ -137,16 +139,32 @@ public class TPhatScreen extends Screen {
 
     int smallW(String s) { return (int) Math.ceil(tw(s) * 0.75f); }
 
+    /** Kết quả cắt chữ đã tính (mỗi hàng bài hát trước đây cắt lại bằng tìm nhị phân ở MỖI khung hình). */
+    private record TrimE(String s, int w, int font, String r) {}
+
+    private final java.util.HashMap<Long, TrimE> trimCache = new java.util.HashMap<>();
+
     String trim(String s, int w) {
         if (s == null) return "";
-        if (tw(s) <= w) return s;
-        int lo = 0, hi = s.length();
-        while (lo < hi) {
-            int mid = (lo + hi + 1) / 2;
-            if (tw(s.substring(0, mid) + "\u2026") <= w) lo = mid;
-            else hi = mid - 1;
+        int font = TPhatConfig.get().uiFont; // cùng nguồn với UiFont.w
+        long key = ((long) s.hashCode() << 32) ^ ((long) w * 31L + font) & 0xFFFFFFFFL;
+        TrimE e = trimCache.get(key);
+        if (e != null && e.w() == w && e.font() == font && e.s().equals(s)) return e.r();
+        String res;
+        if (tw(s) <= w) {
+            res = s;
+        } else {
+            int lo = 0, hi = s.length();
+            while (lo < hi) {
+                int mid = (lo + hi + 1) / 2;
+                if (tw(s.substring(0, mid) + "\u2026") <= w) lo = mid;
+                else hi = mid - 1;
+            }
+            res = s.substring(0, lo) + "\u2026";
         }
-        return s.substring(0, lo) + "\u2026";
+        if (trimCache.size() > 3000) trimCache.clear();
+        trimCache.put(key, new TrimE(s, w, font, res));
+        return res;
     }
 
     String trimSmall(String s, int w) { return trim(s, (int) (w / 0.75f)); }
@@ -168,7 +186,7 @@ public class TPhatScreen extends Screen {
     Item btn(int x, int y, int w, int h, int region, P p, Runnable r) {
         ButtonWidget b = ButtonWidget.builder(Text.empty(), bb -> r.run()).dimensions(x, y, w, h).build();
         b.setAlpha(0f);
-        addDrawableChild(b);
+        addSelectableChild(b); // vô hình, chỉ nhận chuột: không đưa vào danh sách vẽ (trước đây mỗi nút tốn vài ô vẽ vô ích mỗi khung hình)
         Item it = deco(x, y, w, h, region, p);
         it.w = b;
         return it;
@@ -176,7 +194,7 @@ public class TPhatScreen extends Screen {
 
     Item slider(int x, int y, int w, int h, int region, double v, Consumer<Double> cb) {
         GlassSlider s = new GlassSlider(x, y, w, h, Math.max(0, Math.min(1, v)), cb::accept);
-        addDrawableChild(s);
+        addSelectableChild(s);
         Item it = deco(x, y, w, h, region, (c, xx, yy, ww2, hh, hov, a) -> sliderPaint(c, xx, yy + hh / 2 - 1, ww2, s.get(), a));
         it.w = s;
         return it;
@@ -251,7 +269,7 @@ public class TPhatScreen extends Screen {
         progress = null;
         search = null;
         nameField = null;
-        for (int i = 0; i < 3; i++) bottom[i] = 0;
+        for (int i = 0; i < REGIONS; i++) bottom[i] = 0;
         float[] fw = {0.68f, 0.82f, 0.95f}, fh = {0.72f, 0.84f, 0.95f};
         int ws = Math.floorMod(cfg.windowSize, 3);
         ww = Math.max(Math.min(width - 8, 380), Math.min(width - 8, (int) (width * fw[ws])));
@@ -299,11 +317,21 @@ public class TPhatScreen extends Screen {
         }
         if (popupTrack != null) buildPopup();
         seenSig = sig();
-        for (int r = 1; r < 3; r++) scrollT[r] = Math.min(scrollT[r], maxScroll(r));
+        for (int r = 1; r < REGIONS; r++) scrollT[r] = Math.min(scrollT[r], maxScroll(r));
     }
 
     void setClip(int region, int x0, int y0, int x1, int y1) {
         clip[region][0] = x0; clip[region][1] = y0; clip[region][2] = x1; clip[region][3] = y1;
+    }
+
+    /** Cuộn vùng r (không hoạt hình lúc mở) để đoạn [y, y+h) nằm trong khung nhìn. Gọi sau setClip + dựng xong các mục. */
+    void ensureVisible(int r, int y, int h) {
+        int[] k = clip[r];
+        float max = maxScroll(r);
+        float t = scrollT[r];
+        if (y - t < k[1]) t = y - k[1] - 2;
+        else if (y + h - t > k[3]) t = y + h - k[3] + 2;
+        scrollT[r] = Math.max(0, Math.min(max, t));
     }
 
     float maxScroll(int r) {
@@ -548,7 +576,7 @@ public class TPhatScreen extends Screen {
             pendingSeekMs = (long) (v * t.durationMs());
             lastDrag = System.nanoTime();
         });
-        addDrawableChild(s);
+        addSelectableChild(s);
         progress = s;
         Item it = deco(px0, y + barH - 7, pw, 6, R_FIXED, (c, xx, yy, w2, h, hov, a) -> {
             double v = s.get();
@@ -1167,7 +1195,7 @@ public class TPhatScreen extends Screen {
     // ================= tick / cuộn / chuột =================
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontal, double vertical) {
-        for (int r = 1; r < 3; r++) {
+        for (int r = 1; r < REGIONS; r++) {
             int[] k = clip[r];
             if (mouseX >= k[0] && mouseX < k[2] && mouseY >= k[1] && mouseY < k[3] && maxScroll(r) > 0) {
                 scrollT[r] = Math.max(0, Math.min(maxScroll(r), scrollT[r] - (float) vertical * 22f));
@@ -1233,7 +1261,7 @@ public class TPhatScreen extends Screen {
         boolean right = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
         // thanh cuộn: bấm vào con trượt để kéo, bấm vào rãnh để nhảy tới đó
         if (left && !leftWas && popupTrack == null && dragFrom < 0) {
-            for (int r = 1; r < 3; r++) {
+            for (int r = 1; r < REGIONS; r++) {
                 int[] g = sbGeom(r);
                 if (g == null || !sbHit(g, r, mx, my)) continue;
                 sbDrag = r;
@@ -1327,13 +1355,23 @@ public class TPhatScreen extends Screen {
         lastFrame = now;
         frameDt = dt;
         uiA = Anim.easeOutCubic((now - openAt) / 350_000_000f);
-        for (int r = 1; r < 3; r++) scroll[r] = Anim.smooth(scroll[r], scrollT[r], dt, 14f);
+        for (int r = 1; r < REGIONS; r++) scroll[r] = Anim.smooth(scroll[r], scrollT[r], dt, 14f);
         pollMouse(mx, my);
         layoutItems();
         syncProgress(now);
 
-        var m = c.getMatrices();
         float cxs = width / 2f, cys = height / 2f, sc = 0.95f + 0.05f * uiA;
+        SmoothDraw.animScale = sc; // bán kính texture góc không đổi theo hiệu ứng mở (xem SmoothDraw.animScale)
+        try {
+            renderWindow(c, mx, my, delta, now, cxs, cys, sc);
+        } finally {
+            SmoothDraw.animScale = 1f;
+        }
+        if (intro) paintIntro(c, now);
+    }
+
+    private void renderWindow(DrawContext c, int mx, int my, float delta, long now, float cxs, float cys, float sc) {
+        var m = c.getMatrices();
         m.pushMatrix();
         m.translate(cxs, cys);
         m.scale(sc, sc);
@@ -1353,7 +1391,7 @@ public class TPhatScreen extends Screen {
         if (dragFrom >= 0) {
             c.fill(cx0, dragY - 1, cx0 + cw, dragY + 1, col(uiA, accentRgb(), 255));
         }
-        for (int r = 1; r < 3; r++) paintScrollbar(c, r, mx, my);
+        for (int r = 1; r < REGIONS; r++) paintScrollbar(c, r, mx, my);
         if (now < toastUntil && !toast.isEmpty()) {
             int w = Math.min(cw, tw(toast) + 20);
             int x = cx0 + (cw - w) / 2, y = barY - 20;
@@ -1361,7 +1399,6 @@ public class TPhatScreen extends Screen {
             txt(c, trim(toast, w - 12), x + 10, y + 4, white(uiA, 255));
         }
         m.popMatrix();
-        if (intro) paintIntro(c, now);
     }
 
     /** Toạ độ thanh cuộn vùng r: {x, yCon trượt, rộng, caoCon trượt}; null nếu vùng không cuộn được. */
@@ -1374,7 +1411,7 @@ public class TPhatScreen extends Screen {
         int bh = Math.max(24, (int) (h * h / (float) (h + max)));
         bh = Math.min(bh, h);
         int by = k[1] + Math.round((h - bh) * Anim.clamp01(scroll[r] / max));
-        int bx = r == R_SIDE ? k[2] - SB_W - 1 : k[2] - 3; // sidebar: nằm trong nền sidebar
+        int bx = r == R_SIDE || r == R_NAV ? k[2] - SB_W - 1 : k[2] - 3; // sidebar: nằm trong nền sidebar
         return new int[]{bx, by, SB_W, bh};
     }
 

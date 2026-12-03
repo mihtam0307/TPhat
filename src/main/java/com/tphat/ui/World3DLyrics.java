@@ -8,11 +8,15 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.text.Text;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +64,26 @@ public final class World3DLyrics {
         cacheIdx = -2;
         lastPos = -1;
         anchors.clear();
+        shifts.clear();
+        occl.clear();
+        baseMs = -1;
     }
+
+    /** Độ dời (làm mượt) của từng mảnh chữ để né nhân vật: khoá = chỉ số chữ x 8 + thứ tự mảnh trùng chữ x 2 + main. */
+    private final Map<Integer, float[]> shifts = new HashMap<>();
+    private final int[] occurrence = new int[256];
+    private final float[] avoidOut = new float[2];
+    /** Độ mờ (làm mượt) do block che, theo chỉ số chữ: {độ rõ 0..1, mốc dò gần nhất (ms), đang bị che 0/1}. */
+    private final Map<Integer, float[]> occl = new HashMap<>();
+    private static final long OCCLUDE_RECHECK_MS = 90L;
+    private static final double OCCLUDE_MAX_DIST = 128.0;
+    // trạng thái của khung hình đang vẽ (đặt trong render, dùng trong anchorPieces / anchorNote)
+    private MinecraftClient curMc;
+    private boolean curAvoid, curHideBlocks;
+    private int curEnts;
+    private float curDt;
+    private long curNowMs, baseMs = -1;
+    private int curSw = 427, curSh = 240;
 
     private float width(TextRenderer tr, String str, int font, boolean bold) {
         String key = (bold ? "b" : "n") + font + "|" + str;
@@ -107,6 +130,7 @@ public final class World3DLyrics {
         LyricTiming.Grid grid = LyricsService.grid;
         if (idx == cacheIdx && off == cacheOffset && ls.size() == cacheLines && upper == cacheUpper && rate == cacheRate
                 && chunk == cacheChunk && grid == cacheGrid) return;
+        if (idx != cacheIdx) { shifts.clear(); occl.clear(); }
         if (idx != cacheIdx) anchors.clear(); // sang dòng mới: neo mới theo khung nhìn lúc đó (đổi lưới nhịp / lệch lời thì giữ neo, chữ không nhảy)
         cacheIdx = idx;
         cacheOffset = off;
@@ -175,21 +199,36 @@ public final class World3DLyrics {
                 real, cacheEnd, cacheIdx, params, sw, sh);
         // đóng đinh vào thế giới: bố cục ở trên chỉ là chỗ chữ HIỆN RA trước mặt người chơi
         Camera3D cam = WorldCam.capture(mc, tickDelta, sw, sh);
+        curMc = mc;
+        curDt = dt;
+        curNowMs = nowNs / 1_000_000L;
+        if (baseMs < 0) baseMs = curNowMs;
+        curSw = sw;
+        curSh = sh;
+        curAvoid = cfg.lyricAvoidMobs && cam != null;
+        curHideBlocks = cfg.lyricHideBehindBlocks && cam != null && mc.world != null;
+        curEnts = curAvoid ? entityRects(mc, cam, tickDelta, sw, sh) : 0; // trước khi neo: chữ dời ra khỏi nhân vật ngay trong bước neo
         if (cam != null) pcs = anchorPieces(pcs, cam, sw, sh);
         float glow = cfg.lyricGlow * (0.6f + 0.9f * nightF) + (cfg.lyricStyle == 1 ? 0.3f : 0f) + 0.4f * beat * cfg.lyricBeat * cfg.lyricGlow;
         LyricColors.Spec sp = spec(cfg, t);
         boolean aim = mc.crosshairTarget != null && mc.crosshairTarget.getType() != HitResult.Type.MISS; // đang nhìn block / thực thể
         aimF = Anim.smooth(aimF, aim ? 1f : 0f, dt, 8f);
-        Protect pr = cfg.lyricClear > 0.01f ? new Protect(sw, sh, Math.min(1f, cfg.lyricClear), aimF) : null;
+        // nhân vật không còn cắt chữ bằng scissor (entCount = 0): chữ đã được dời nguyên vẹn ra ngoài trong anchorPieces
+        Protect pr = cfg.lyricClear > 0.01f ? new Protect(sw, sh, Math.min(1f, cfg.lyricClear), aimF, entRects, 0) : null;
         viewW = sw;
         viewH = sh;
         drawPieces(ctx, tr, pcs, font, sp, glow, nowNs / 1_000_000L, cfg, pr);
         if (cfg.lyricNotes) {
             for (LyricLayout.Item it : LyricLayout.notes(cacheStart, real, cacheIdx, params.lifeMs, params, sw, sh)) {
                 if (cam != null && !anchorNote(it, cam, sw, sh)) continue;
+                if (curEnts > 0 && TextAvoid.hits(it.x, it.y, 10f + 8f * it.scale, 10f + 8f * it.scale, entRects, curEnts)) continue; // nốt nhạc trang trí: né người thì bỏ
                 int rgb = LyricColors.text(sp, cacheIdx, 3 + (int) (it.x) % 3, 0.5f, nowNs / 1_000_000L);
-                drawText(ctx, tr, NOTE, 16, false, tr.getWidth(NOTE), it.x, it.y, it.scale, 0f, it.alpha,
-                        rgb, LyricColors.glow(sp, rgb), Math.max(glow, 0.5f), 8, 2, 0f, 0f, NO_LOOK);
+                final LyricLayout.Item fit = it;
+                final int frgb = rgb;
+                final float fglow = glow;
+                float np = 12f + 10f * it.scale;
+                drawOccluded(ctx, pr, it.x, it.y, np, np, () -> drawText(ctx, tr, NOTE, 16, false, tr.getWidth(NOTE), fit.x, fit.y, fit.scale, 0f, fit.alpha,
+                        frgb, LyricColors.glow(sp, frgb), Math.max(fglow, 0.5f), 8, 2, 0f, 0f, NO_LOOK));
             }
         }
     }
@@ -201,6 +240,7 @@ public final class World3DLyrics {
      */
     private List<LyricShapes.Piece> anchorPieces(List<LyricShapes.Piece> pcs, Camera3D cam, int sw, int sh) {
         List<LyricShapes.Piece> keep = new ArrayList<>(pcs.size());
+        Arrays.fill(occurrence, 0);
         for (LyricShapes.Piece pc : pcs) {
             WorldAnchor a = anchors.get(pc.word);
             if (a == null) {
@@ -221,9 +261,83 @@ public final class World3DLyrics {
             pc.alpha *= anchorOut.alpha;
             pc.halfW = hw;
             pc.halfH = hh;
+            if (curHideBlocks) pc.alpha *= occlusion(pc.word, cam);
+            if (curAvoid) dodge(pc);
+            if (pc.alpha < 0.01f) continue;
             keep.add(pc);
         }
         return keep;
+    }
+
+    /**
+     * Dời mảnh chữ ra khỏi nhân vật / mob (v1.7.6). Vị trí đích tính từ vị trí gốc mỗi khung hình rồi làm mượt:
+     * dời ra nhanh, trở lại chậm, nên nhân vật đi ngang qua chữ chỉ đẩy chữ lướt đi chứ không giật. Phần còn chồng
+     * (kẹt giữa nhiều nhân vật) thì làm mờ chứ không cắt chữ.
+     */
+    private void dodge(LyricShapes.Piece pc) {
+        int w = Math.max(0, Math.min(255, pc.word));
+        int occ = Math.min(3, occurrence[w]++);
+        int key = w * 8 + occ * 2 + (pc.main ? 1 : 0);
+        float[] s = shifts.get(key);
+        if (s == null) {
+            s = new float[2];
+            shifts.put(key, s);
+        }
+        float hw = Math.max(8f, pc.halfW), hh = Math.max(6f, pc.halfH);
+        float tx = 0f, ty = 0f;
+        if (curEnts > 0 && TextAvoid.push(pc.x, pc.y, hw, hh, entRects, curEnts, curSw, curSh, avoidOut)) {
+            tx = avoidOut[0];
+            ty = avoidOut[1];
+        }
+        boolean away = Math.abs(tx) + Math.abs(ty) > Math.abs(s[0]) + Math.abs(s[1]);
+        float k = 1f - (float) Math.exp(-curDt * (away ? 16f : 5f));
+        s[0] += (tx - s[0]) * k;
+        s[1] += (ty - s[1]) * k;
+        pc.x += s[0];
+        pc.y += s[1];
+        if (curEnts > 0) {
+            float c = TextAvoid.covered(pc.x, pc.y, hw, hh, entRects, curEnts);
+            if (c > 0f) pc.alpha *= 1f - Math.min(1f, c * 1.2f);
+        }
+    }
+
+    /**
+     * Độ rõ (0..1) của chữ theo block che: dò tia từ camera tới điểm chữ trong thế giới (mỗi chữ ~11 lần/giây, kết quả
+     * làm mượt). Chữ nằm sau tường / đồi / cây thì mờ hẳn như vật thật, không còn đè lên block như lớp phủ màn hình.
+     */
+    private float occlusion(int key, Camera3D cam) {
+        float[] st = occl.get(key);
+        float rel = (float) (curNowMs - Math.max(0L, baseMs)); // tương đối so với lúc bắt đầu: float đủ chính xác
+        if (st == null) {
+            st = new float[]{1f, -1e9f, 0f};
+            occl.put(key, st);
+        }
+        if (rel - st[1] >= OCCLUDE_RECHECK_MS) {
+            st[1] = rel;
+            st[2] = blocked(cam, anchorOut.wx, anchorOut.wy, anchorOut.wz) ? 1f : 0f;
+        }
+        float target = st[2] > 0.5f ? 0f : 1f;
+        float k = 1f - (float) Math.exp(-curDt * (target < st[0] ? 12f : 6f));
+        st[0] += (target - st[0]) * k;
+        return st[0];
+    }
+
+    /** true nếu có block đặc nằm giữa camera và điểm w (lùi 0.2 khối về phía camera để chữ dán trên mặt block không tự che mình). */
+    private boolean blocked(Camera3D cam, double wx, double wy, double wz) {
+        MinecraftClient mc = curMc;
+        if (mc == null || mc.world == null) return false;
+        double vx = wx - cam.px, vy = wy - cam.py, vz = wz - cam.pz;
+        double d = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (d < 0.8 || d > OCCLUDE_MAX_DIST) return false;
+        double f = (d - 0.2) / d;
+        Vec3d from = new Vec3d(cam.px, cam.py, cam.pz);
+        Vec3d to = new Vec3d(cam.px + vx * f, cam.py + vy * f, cam.pz + vz * f);
+        try {
+            var hit = mc.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, mc.getCameraEntity() != null ? mc.getCameraEntity() : mc.player));
+            return hit != null && hit.getType() == HitResult.Type.BLOCK;
+        } catch (RuntimeException ex) {
+            return false; // chunk chưa tải / lỗi bất ngờ: coi như không bị che
+        }
     }
 
     /** Neo mới: độ xa mặc định base, đẩy xa hơn theo tốc độ đi hiện tại và bật giữ khoảng cách nếu cấu hình cho phép. */
@@ -244,7 +358,7 @@ public final class World3DLyrics {
         it.x = anchorOut.x;
         it.y = anchorOut.y;
         it.scale = anchorOut.scale;
-        it.alpha = Math.round(it.alpha * anchorOut.alpha);
+        it.alpha = Math.round(it.alpha * anchorOut.alpha * (curHideBlocks ? occlusion(NOTE_KEY, cam) : 1f));
         return it.alpha > 4;
     }
 
@@ -256,7 +370,7 @@ public final class World3DLyrics {
         if (cfg.islandEnabled && cfg.barKind != 5) {
             TPhatConfig.HudBox b = HudLayout.box(cfg, HudLayout.ISLAND);
             if (b.on) {
-                float half = HudLayout.SIZE[0][1] * Math.max(0.4f, Math.min(2.5f, b.scale)) * Math.max(0.5f, cfg.islandScale) * 0.5f * 1.6f;
+                float half = HudLayout.SIZE[0][1] * Math.max(0.4f, Math.min(2.5f, b.scale)) * Math.max(0.5f, cfg.islandScale) * Math.max(0.7f, cfg.islandHeight) * 0.5f * 1.6f;
                 top = Math.max(0f, b.fy * sh + cfg.islandOffsetY + half + 6f);
             }
         }
@@ -323,7 +437,104 @@ public final class World3DLyrics {
 
 
     /** Màn hình + mức chừa trống + mức đang nhìn vào block (0..1), dùng để làm mờ chữ đè lên thứ người chơi cần thấy. */
-    private record Protect(int sw, int sh, float clear, float aim) {}
+    private record Protect(int sw, int sh, float clear, float aim, float[] ents, int entCount) {}
+
+    /**
+     * Chia màn hình trừ các hộp nhân vật chồng lên hộp chữ [bx0..bx1]x[by0..by1] thành các vùng cắt (scissor).
+     * null nếu không nhân vật nào chồng lên (vẽ bình thường); danh sách rỗng nếu chữ bị che hết.
+     */
+    private static List<int[]> visibleRegions(Protect pr, float bx0, float by0, float bx1, float by1) {
+        List<int[]> cur = null;
+        for (int i = 0; i < pr.entCount; i++) {
+            float ex = pr.ents[i * 4], ey = pr.ents[i * 4 + 1], ew = pr.ents[i * 4 + 2], eh = pr.ents[i * 4 + 3];
+            int ex0 = (int) Math.floor(ex - ew), ex1 = (int) Math.ceil(ex + ew);
+            int ey0 = (int) Math.floor(ey - eh), ey1 = (int) Math.ceil(ey + eh);
+            if (ex1 <= bx0 || ex0 >= bx1 || ey1 <= by0 || ey0 >= by1) continue;
+            if (cur == null) {
+                cur = new ArrayList<>();
+                cur.add(new int[]{0, 0, pr.sw, pr.sh});
+            }
+            List<int[]> nxt = new ArrayList<>();
+            for (int[] r : cur) {
+                if (ex1 <= r[0] || ex0 >= r[2] || ey1 <= r[1] || ey0 >= r[3]) {
+                    nxt.add(r);
+                    continue;
+                }
+                if (ex0 > r[0]) nxt.add(new int[]{r[0], r[1], ex0, r[3]});   // bên trái nhân vật
+                if (ex1 < r[2]) nxt.add(new int[]{ex1, r[1], r[2], r[3]});   // bên phải
+                int mx0 = Math.max(r[0], ex0), mx1 = Math.min(r[2], ex1);
+                if (ey0 > r[1]) nxt.add(new int[]{mx0, r[1], mx1, ey0});     // phía trên
+                if (ey1 < r[3]) nxt.add(new int[]{mx0, ey1, mx1, r[3]});     // phía dưới
+            }
+            cur = nxt;
+            if (cur.size() > 24) break;
+        }
+        return cur;
+    }
+
+    /** Chạy draw nhưng bỏ phần nằm dưới hộp nhân vật (nhân vật đè lên chữ, không phải chữ đè lên nhân vật). */
+    private static void drawOccluded(DrawContext ctx, Protect pr, float x, float y, float hw, float hh, Runnable draw) {
+        if (pr == null || pr.entCount == 0) {
+            draw.run();
+            return;
+        }
+        float bx0 = x - hw, bx1 = x + hw, by0 = y - hh, by1 = y + hh;
+        List<int[]> regs = visibleRegions(pr, bx0, by0, bx1, by1);
+        if (regs == null) {
+            draw.run();
+            return;
+        }
+        for (int[] r : regs) {
+            if (r[2] <= bx0 || r[0] >= bx1 || r[3] <= by0 || r[1] >= by1) continue;
+            ctx.enableScissor(r[0], r[1], r[2], r[3]);
+            draw.run();
+            ctx.disableScissor();
+        }
+    }
+
+    /** Số nhân vật / mob tối đa được tính là vùng cấm (lấy những con gần nhất). */
+    private static final int MAX_ENTS = 16;
+    /** Hình chữ nhật trên màn hình của từng nhân vật: x, y (tâm), nửa rộng, nửa cao. Dùng lại mỗi khung hình. */
+    private final float[] entRects = new float[MAX_ENTS * 4];
+    private final float[] entDepth = new float[MAX_ENTS];
+
+    /**
+     * Tìm các sinh vật (người chơi khác, mob, thú...) đang nằm trong màn hình và ghi hình chữ nhật chiếm chỗ của chúng
+     * vào {@link #entRects}; chữ chạm các hình chữ nhật này được dời ra ngoài ({@link TextAvoid}, v1.7.6; trước đó bị cắt bằng scissor). Trả số hình chữ nhật. Người chơi tự thân ở góc nhìn thứ nhất không tính.
+     */
+    private int entityRects(MinecraftClient mc, Camera3D cam, float tickDelta, int sw, int sh) {
+        if (mc.world == null) return 0;
+        Entity self = mc.getCameraEntity();
+        var pv = mc.options.getPerspective();
+        boolean first = pv == null || pv.isFirstPerson();
+        int n = 0;
+        for (Entity e : mc.world.getEntities()) {
+            if (!(e instanceof LivingEntity) || e.isInvisible() || e.isSpectator()) continue;
+            if (first && e == self) continue;
+            Vec3d p = e.getLerpedPos(tickDelta);
+            double dx = p.x - cam.px, dz = p.z - cam.pz;
+            if (dx * dx + dz * dz > 64.0 * 64.0) continue;
+            float bh = e.getHeight(), bw = e.getWidth() / 2f;
+            Camera3D.Hit c = cam.project(p.x, p.y + bh / 2.0, p.z);
+            if (c == null) continue;
+            if (bh / 2f * c.pxPerBlock() < 5f) continue; // quá xa / quá nhỏ (dưới ~10 px GUI): không đáng để chữ phải né
+            float hw = Math.max(3f, bw * c.pxPerBlock()), hh = Math.max(4f, bh / 2f * c.pxPerBlock());
+            if (c.x() + hw < 0 || c.x() - hw > sw || c.y() + hh < 0 || c.y() - hh > sh) continue;
+            int slot;
+            if (n < MAX_ENTS) slot = n++;
+            else { // đầy: thay con xa nhất nếu con này gần hơn
+                slot = 0;
+                for (int i = 1; i < MAX_ENTS; i++) if (entDepth[i] > entDepth[slot]) slot = i;
+                if (c.depth() >= entDepth[slot]) continue;
+            }
+            entDepth[slot] = c.depth();
+            entRects[slot * 4] = c.x();
+            entRects[slot * 4 + 1] = c.y();
+            entRects[slot * 4 + 2] = hw;
+            entRects[slot * 4 + 3] = hh;
+        }
+        return n;
+    }
 
     /** Phần trăm hai hình chữ nhật chồng nhau, tính theo chữ hoặc theo vùng cấm (lấy cái lớn hơn), 0..1. */
     private static float overlap(float px, float py, float hw, float hh, float bx, float by, float bhw, float bhh) {
@@ -371,17 +582,28 @@ public final class World3DLyrics {
                 int rgb = LyricColors.text(sp, cacheIdx, pc.word, pc.t, nowMs);
                 int gRgb = LyricColors.glow(sp, rgb);
                 float g = glow * (pc.main ? 1.25f : 1f);
-                squash = pc.squash > 0.05f ? pc.squash : 1f; // mặt chữ quay nghiêng (Bay 3D, hoặc nhìn chữ từ bên cạnh)
-                if (pc.letterFx != 0 && pc.text.length() > 1) {
-                    drawLetters(ctx, tr, pc, font, bold, alpha, rgb, gRgb, g, dirs, rings, lk);
-                } else {
-                    drawText(ctx, tr, pc.text, font, bold, width(tr, pc.text, font, bold), pc.x, pc.y, pc.scale, pc.rot,
-                            alpha, rgb, gRgb, g, dirs, rings, 0f, 0f, lk);
-                }
-                squash = 1f;
-                if (cfg.lyricSparkle) sparkles(ctx, tr, pc, width(tr, pc.text, font, bold), alpha, cfg.lyricSparkleAmount, nowMs);
+                final int fa = alpha, fr = rgb, fgr = gRgb;
+                final float fg = g;
+                final LyricShapes.Piece fpc = pc;
+                float pad = 10f + 6f * pc.scale;
+                drawOccluded(ctx, pr, pc.x, pc.y, Math.max(8f, pc.halfW) + pad, Math.max(6f, pc.halfH) + pad,
+                        () -> drawPiece(ctx, tr, fpc, font, bold, fa, fr, fgr, fg, dirs, rings, lk, cfg, nowMs));
             }
         }
+    }
+
+    /** Vẽ một mảnh chữ (kèm lấp lánh). */
+    private void drawPiece(DrawContext ctx, TextRenderer tr, LyricShapes.Piece pc, int font, boolean bold, int alpha, int rgb,
+                           int gRgb, float g, int dirs, int rings, Look lk, TPhatConfig cfg, long nowMs) {
+        squash = pc.squash > 0.05f ? pc.squash : 1f; // mặt chữ quay nghiêng (Bay 3D, hoặc nhìn chữ từ bên cạnh)
+        if (pc.letterFx != 0 && pc.text.length() > 1) {
+            drawLetters(ctx, tr, pc, font, bold, alpha, rgb, gRgb, g, dirs, rings, lk);
+        } else {
+            drawText(ctx, tr, pc.text, font, bold, width(tr, pc.text, font, bold), pc.x, pc.y, pc.scale, pc.rot,
+                    alpha, rgb, gRgb, g, dirs, rings, 0f, 0f, lk);
+        }
+        squash = 1f;
+        if (cfg.lyricSparkle) sparkles(ctx, tr, pc, width(tr, pc.text, font, bold), alpha, cfg.lyricSparkleAmount, nowMs);
     }
 
     /** Vẽ từng chữ cái riêng (sóng / nảy / sóng-vào): mỗi chữ cái lệch dọc và độ mờ riêng. */

@@ -33,6 +33,13 @@ public final class SmoothDraw {
     private static int serial;
     private static boolean broken;
 
+    /**
+     * Hệ số phóng của riêng hiệu ứng mở cửa sổ (TPhatScreen đặt 0,95 -> 1 trong lúc render rồi trả về 1).
+     * Chia ra khỏi {@link #k} để bán kính texture góc không đổi theo từng khung hình của hiệu ứng: trước đây mỗi khung
+     * hình lại đòi một bộ texture góc MỚI (sinh + nạp lên GPU hàng chục cái) nên mở menu bị khựng.
+     */
+    public static float animScale = 1f;
+
     public static boolean ok() {
         return !broken;
     }
@@ -44,7 +51,7 @@ public final class SmoothDraw {
         double gs = MinecraftClient.getInstance().getWindow().getScaleFactor();
         var m = c.getMatrices();
         float a = (float) Math.hypot(m.m00(), m.m01());
-        float k = (float) (gs * (a <= 0.0001f ? 1f : a));
+        float k = (float) (gs * (a <= 0.0001f ? 1f : a) / (animScale < 0.01f ? 1f : animScale));
         return Math.max(0.2f, k);
     }
 
@@ -57,19 +64,9 @@ public final class SmoothDraw {
         if (t != null) return t;
         int n = r * 2;
         NativeImage img = new NativeImage(n, n, false);
-        float rin = ring > 0 ? Math.max(0f, r - ring) : -1f;
+        int[] px = discPixels(r, ring);
         for (int y = 0; y < n; y++) {
-            for (int x = 0; x < n; x++) {
-                int hit = 0;
-                for (int sy = 0; sy < 4; sy++) {
-                    for (int sx = 0; sx < 4; sx++) {
-                        float dx = x + (sx + 0.5f) / 4f - r, dy = y + (sy + 0.5f) / 4f - r;
-                        float d = (float) Math.sqrt(dx * dx + dy * dy);
-                        if (d <= r && d >= rin) hit++;
-                    }
-                }
-                img.setColorArgb(x, y, ((hit * 255 / 16) << 24) | 0xFFFFFF);
-            }
+            for (int x = 0; x < n; x++) img.setColorArgb(x, y, px[y * n + x]);
         }
         Identifier id = Identifier.of("tphat", "smooth/" + (ring > 0 ? "r" : "d") + (serial++));
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -86,6 +83,45 @@ public final class SmoothDraw {
             if (now - GRAVE.get(i).at() > 1_000_000_000L) mc.getTextureManager().destroyTexture(GRAVE.remove(i).id());
         }
         return t;
+    }
+
+    /**
+     * Điểm ảnh ARGB (trắng, alpha = độ phủ) của hình tròn (ring = 0) hoặc vành dày ring, bán kính r, ảnh 2r x 2r.
+     * Kết quả y hệt cách lấy mẫu 4x4 cho từng điểm ảnh trước đây, nhưng: điểm ảnh nằm hẳn trong / hẳn ngoài thì khỏi lấy
+     * mẫu, và chỉ tính một phần tư rồi lật (hình tròn đối xứng) -> nhanh hơn hàng chục lần, nên sinh texture mới không khựng.
+     */
+    static int[] discPixels(int r, int ring) {
+        int n = r * 2;
+        int[] out = new int[n * n];
+        float rin = ring > 0 ? Math.max(0f, r - ring) : -1f;
+        final float m = 0.54f; // điểm lấy mẫu cách tâm điểm ảnh tối đa ~0,53
+        for (int y = 0; y < r; y++) {
+            for (int x = 0; x < r; x++) {
+                float cx = x + 0.5f - r, cy = y + 0.5f - r;
+                float dc = (float) Math.sqrt(cx * cx + cy * cy);
+                int hit;
+                if (dc - m > r || (ring > 0 && dc + m < rin)) {
+                    hit = 0;
+                } else if (dc + m <= r && (ring <= 0 || dc - m >= rin)) {
+                    hit = 16;
+                } else {
+                    hit = 0;
+                    for (int sy = 0; sy < 4; sy++) {
+                        for (int sx = 0; sx < 4; sx++) {
+                            float dx = x + (sx + 0.5f) / 4f - r, dy = y + (sy + 0.5f) / 4f - r;
+                            float d = (float) Math.sqrt(dx * dx + dy * dy);
+                            if (d <= r && d >= rin) hit++;
+                        }
+                    }
+                }
+                int argb = ((hit * 255 / 16) << 24) | 0xFFFFFF;
+                out[y * n + x] = argb;
+                out[y * n + (n - 1 - x)] = argb;
+                out[(n - 1 - y) * n + x] = argb;
+                out[(n - 1 - y) * n + (n - 1 - x)] = argb;
+            }
+        }
+        return out;
     }
 
     /** Góc: 0 trên-trái, 1 trên-phải, 2 dưới-phải, 3 dưới-trái. Vẽ miếng r x r tại (x, y) (điểm ảnh thật). */

@@ -150,7 +150,11 @@ public final class Companion {
                         c.fill(k * ps, y0 + r * ps + ps / 2, (k + 1) * ps, y0 + r * ps + ps / 2 + Math.max(1, ps / 2), GlassDraw.argb(255, rgb));
                         continue;
                     }
-                    c.fill(k * ps, y0 + r * ps, (k + 1) * ps, y0 + (r + 1) * ps, GlassDraw.argb(255, rgb));
+                    // gộp các ô liền nhau cùng ký tự thành một lệnh fill (cùng hình, ít lệnh vẽ hơn)
+                    int e = k + 1;
+                    if (ch != 'E') while (e < row.length() && row.charAt(e) == ch) e++;
+                    c.fill(k * ps, y0 + r * ps, e * ps, y0 + (r + 1) * ps, GlassDraw.argb(255, rgb));
+                    k = e - 1;
                 }
             }
             if (pack == 2 || pack == 4) { // đuôi shiba / cáo vẫy

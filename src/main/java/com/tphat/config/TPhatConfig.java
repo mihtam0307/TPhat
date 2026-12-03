@@ -87,6 +87,8 @@ public final class TPhatConfig {
     public boolean lyricUnderHud = true; // v1.7.0: vẽ Lời 3D DƯỚI thanh đồ, thanh máu và HUD của mod khác (không đè lên đồ)
     public boolean lyricAutoDist = true; // v1.7.3: đi tới thì chữ tự đặt xa hơn theo tốc độ (kịp đọc, không lao sát mặt rồi mất)
     public float lyricMaxGrow = 2f;      // v1.7.3: chữ được to lên tối đa bao nhiêu lần khi đi tới (1.3-4); nhỏ hơn = chữ giữ xa hơn
+    public boolean lyricAvoidMobs = true; // v1.7.5/1.7.6: chữ tự dời ra khỏi nhân vật / mob / người chơi khác (không cắt chữ, không đè lên người)
+    public boolean lyricHideBehindBlocks = true; // v1.7.6: chữ nằm sau block (tường, đồi, cây) thì mờ dần như vật thật trong thế giới
     public float lyricBeat = 0.6f;       // 0 tắt .. 1.5: chữ nhún / quầng sáng đập theo nhịp bài (dò từ mốc lời)
 
     // ---- HUD ----
@@ -125,6 +127,11 @@ public final class TPhatConfig {
     public boolean islandBeat = true;   // nhún theo nhịp
     public boolean islandWave = true;   // sóng nhạc
     public boolean islandExpand = true; // tự mở rộng khi đổi bài
+    public float islandWidth = 1f;      // v1.7.5: độ rộng viên thuốc 0.6-1.6 (nhân vào độ rộng gốc)
+    public float islandHeight = 1f;     // v1.7.5: độ cao viên thuốc 0.7-1.5
+    public float islandRound = 1f;      // v1.7.5: độ bo góc 0 (vuông) .. 1 (tròn hẳn)
+    public boolean islandCover = true;  // v1.7.5: hiện ảnh bìa bên trái
+    public boolean islandAlways = false; // v1.7.5: luôn mở rộng, kể cả khi dừng nhạc
 
     // ---- Chế độ lời ----
     public int lyricMode = 1;           // 0 Tắt, 1 Lời 3D, 2 Chữ Bay (đã bỏ Lời 2D)
@@ -263,6 +270,11 @@ public final class TPhatConfig {
         islandBeat = d.islandBeat;
         islandWave = d.islandWave;
         islandExpand = d.islandExpand;
+        islandWidth = d.islandWidth;
+        islandHeight = d.islandHeight;
+        islandRound = d.islandRound;
+        islandCover = d.islandCover;
+        islandAlways = d.islandAlways;
         islandScale = d.islandScale;
         islandOffsetY = d.islandOffsetY;
     }

@@ -66,6 +66,7 @@ public final class UiFont {
     /** Dùng khi đổi phông: xoá bộ nhớ đệm. */
     public static void invalidate() {
         CACHE.clear();
+        WIDTHS.clear();
     }
 
     // ---------- chữ vẽ bằng ảnh phông nướng sẵn (không phụ thuộc phông TTF của Minecraft) ----------
@@ -86,10 +87,27 @@ public final class UiFont {
         return w(tr, s, TPhatConfig.get().uiFont, true);
     }
 
+    /** Bề rộng chữ ảnh đã đo (mỗi chuỗi có 12 ô: 6 phông x thường/đậm; lưu rộng+1, 0 = chưa đo). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, int[]> WIDTHS = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static int w(TextRenderer tr, String s, int font, boolean bold) {
         if (s == null || s.isEmpty()) return 0;
         GlyphFont g = glyph(font);
-        if (g != null) return (int) Math.ceil(GlyphText.width(s, g, bold));
+        if (g != null) {
+            int slot = Math.floorMod(font, IDS.length) * 2 + (bold ? 1 : 0);
+            int[] row = WIDTHS.get(s);
+            if (row == null) {
+                if (WIDTHS.size() > 6000) WIDTHS.clear();
+                row = new int[IDS.length * 2];
+                WIDTHS.put(s, row);
+            }
+            int v = row[slot];
+            if (v == 0) {
+                v = (int) Math.ceil(GlyphText.width(s, g, bold)) + 1;
+                row[slot] = v;
+            }
+            return v - 1;
+        }
         return tr.getWidth(of(s, font, bold));
     }
 

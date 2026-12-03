@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 
 import static com.tphat.ui.TPhatScreen.R_CONTENT;
 import static com.tphat.ui.TPhatScreen.R_FIXED;
+import static com.tphat.ui.TPhatScreen.R_NAV;
 
 /** Trang Cài Đặt (cột menu thứ hai giống video) + các trang mở từ tab trên cùng: Pro, Mẫu, Cập nhật. */
 final class SettingsPages {
@@ -205,15 +206,23 @@ final class SettingsPages {
     static void build(TPhatScreen s) {
         int navW = Math.max(92, Math.min(128, s.cw * 30 / 100));
         int x = s.cx0, y = s.top + 4;
+        // Cột menu có vùng cuộn riêng (R_NAV): trước đây dùng R_FIXED nên mục cuối (Tài Khoản...) tràn ra khỏi khung
+        s.setClip(R_NAV, x - 2, s.top, x + navW + 2, s.barY - 4);
+        int itemW = navW - TPhatScreen.SB_W - 2;
+        int selY = -1, selH = 0;
         for (int g = 0; g < 3; g++) {
             final String gl = L.t(GROUPS[g][0], GROUPS[g][1]);
-            s.deco(x, y, navW, 8, R_FIXED, (c, xx, yy, ww, hh, hov, a) -> s.small(c, gl, xx + 3, yy, s.white(a, 120)));
+            s.deco(x, y, itemW, 8, R_NAV, (c, xx, yy, ww, hh, hov, a) -> s.small(c, s.trimSmall(gl, ww - 3), xx + 3, yy, s.white(a, 120)));
             y += 10;
             for (Sub sb : Sub.values()) {
                 if (sb.group != g) continue;
                 final Sub fs = sb;
                 int h = s.SH + 1;
-                s.btn(x, y, navW, h, R_FIXED, (c, xx, yy, ww, hh, hov, a) -> {
+                if (sb == s.sub) {
+                    selY = y;
+                    selH = h;
+                }
+                s.btn(x, y, itemW, h, R_NAV, (c, xx, yy, ww, hh, hov, a) -> {
                     boolean on = s.sub == fs;
                     if (on) GlassDraw.roundRect(c, xx, yy, ww, hh, 6, TPhatScreen.col(a, 0xFFFFFF, 245));
                     else if (hov) GlassDraw.roundRect(c, xx, yy, ww, hh, 6, TPhatScreen.col(a, 0xFFFFFF, 28));
@@ -226,10 +235,11 @@ final class SettingsPages {
             }
             if (g < 2) {
                 final int ly = y + 2;
-                s.deco(x, ly, navW, 1, R_FIXED, (c, xx, yy, ww, hh, hov, a) -> c.fill(xx + 3, yy, xx + ww - 3, yy + 1, s.white(a, 30)));
+                s.deco(x, ly, itemW, 1, R_NAV, (c, xx, yy, ww, hh, hov, a) -> c.fill(xx + 3, yy, xx + ww - 3, yy + 1, s.white(a, 30)));
                 y += 6;
             }
         }
+        if (selY >= 0) s.ensureVisible(R_NAV, selY, selH);
         int px = s.cx0 + navW + 12, pw = s.cx0 + s.cw - px;
         switch (s.sub) {
             case GUI -> gui(s, px, pw);
@@ -306,20 +316,88 @@ final class SettingsPages {
                 () -> c.en() ? 1 : 0, v -> c.lang = v == 1 ? "en" : "vi");
     }
 
+    /** Bài giả để xem trước Dynamic khi chưa phát gì (id rỗng: không tải ảnh bìa). */
+    private static final Track DEMO_TRACK = new Track("", "Tên Bài Hát", "Ca Sĩ", 200);
+
     private static void island(TPhatScreen s, int x, int w) {
         TPhatConfig c = s.cfg;
         Ctx k = panel(s, x, w, Icons.ISLAND, 0xE8546B, L.t("Dynamic Island & Lời Chạy", "Dynamic Island & Running Lyrics"),
-                L.t("Dynamic lời nhạc chạy, tai thỏ, chất liệu & viền · Tự lưu", "Running lyrics, notch, material & rim · Auto-saved"), c::resetIsland);
-        k.sec(L.t("1. MẪU DYNAMIC ISLAND CHUẨN (1 NHẤN ÁP DỤNG)", "1. STANDARD DYNAMIC ISLAND STYLES (ONE TAP)"));
+                L.t("Dynamic lời nhạc chạy, tai thỏ, chất liệu & viền · Tự lưu", "Running lyrics, notch, material & rim · Auto-saved"), () -> {
+                    c.resetIsland();
+                    HudLayout.box(c, HudLayout.ISLAND).fx = HudLayout.defaults().get(HudLayout.ISLAND).fx;
+                    HudLayout.box(c, HudLayout.ISLAND).fy = HudLayout.defaults().get(HudLayout.ISLAND).fy;
+                    HudLayout.box(c, HudLayout.ISLAND).scale = 1f;
+                });
+        TPhatConfig.HudBox ib = HudLayout.box(c, HudLayout.ISLAND);
+
+        // ----- Xem trước (đặt đầu trang để chỉnh là thấy ngay) -----
+        k.sec(L.t("XEM TRƯỚC TRỰC TIẾP", "LIVE PREVIEW"));
+        final int pvH = 58;
+        s.deco(k.x, k.y, k.w, pvH, R_CONTENT, (dc, xx, yy, ww, hh, hov, a) -> {
+            GlassDraw.roundRect(dc, xx, yy, ww, hh, 8, TPhatScreen.col(a, 0x000000, 90));
+            Track t = NowPlaying.track();
+            boolean demo = t == null;
+            if (demo) t = DEMO_TRACK;
+            float need = 270f * Math.max(0.6f, c.islandWidth);
+            float ps = Math.min(1f, (ww - 12) / need);
+            ps = Math.min(ps, (hh - 12) / (44f * Math.max(0.7f, c.islandHeight)));
+            var m = dc.getMatrices();
+            m.pushMatrix();
+            m.translate(xx + ww / 2f, yy + (c.barKind == 2 ? 2f : 8f));
+            m.scale(ps, ps);
+            dc.enableScissor(xx, yy, xx + ww, yy + hh);
+            TPhatHud.drawBar(dc, s.textRenderer(), c, t, c.barKind == 5 ? 0 : c.barKind, 1f, 0f, NowPlaying.level(), demo || NowPlaying.playing(), System.nanoTime());
+            dc.disableScissor();
+            m.popMatrix();
+            if (demo) s.small(dc, s.trimSmall(L.t("Bản mẫu · phát nhạc để thấy bài thật", "Sample · play a song to see the real track"), ww - 12), xx + 6, yy + hh - 9, s.white(a, 110));
+        });
+        k.y += pvH + 4;
+
+        // ----- Bật / tắt -----
+        k.toggle(Icons.EYE, 0x3B82F6, L.t("Bật Thanh Dynamic Island Trên Màn Hình", "Show Dynamic Island On Screen"),
+                () -> c.islandEnabled && c.barKind != 5 && ib.on, () -> {
+                    boolean on = c.islandEnabled && c.barKind != 5 && ib.on;
+                    if (on) c.islandEnabled = false;
+                    else {
+                        c.islandEnabled = true;
+                        ib.on = true;
+                        if (c.barKind == 5) c.barKind = 1;
+                    }
+                });
+        k.text(() -> (c.islandEnabled && c.barKind != 5 && ib.on)
+                ? L.t("Thanh chỉ hiện trong game khi đang có bài phát hoặc vừa đổi bài.", "The bar shows in-game only while a song is playing or just changed.")
+                : L.t("Đang TẮT: bật công tắc trên để Dynamic hiện ở mép trên màn hình.", "OFF: turn the switch above on to show Dynamic at the top of the screen."), 150);
+
+        // ----- Tùy chỉnh vị trí & hình dạng -----
+        k.sec(L.t("1. VỊ TRÍ, KÍCH THƯỚC & HÌNH DẠNG", "1. POSITION, SIZE & SHAPE"));
+        k.slider(Icons.MOVE, 0x3B82F6, () -> L.t("Vị Trí Ngang", "Horizontal Position") + " (" + Math.round(ib.fx * 100) + "%)",
+                ib.fx, v -> ib.fx = v.floatValue());
+        k.slider(Icons.MOVE, 0x3B82F6, () -> L.t("Vị Trí Dọc (Cao / Thấp)", "Vertical Position") + " (" + Math.round(ib.fy * 100) + "%)",
+                norm(ib.fy, 0, 0.5), v -> ib.fy = (float) den(v, 0, 0.5));
+        k.slider(Icons.MOVE, 0x3B82F6, () -> L.t("Kích Thước Chung", "Overall Size") + " (" + Math.round(ib.scale * 100) + "%)",
+                norm(ib.scale, 0.6, 1.6), v -> ib.scale = (float) den(v, 0.6, 1.6));
+        k.slider(Icons.FRAME, 0xE8546B, () -> L.t("Độ Rộng Viên Thuốc", "Pill Width") + " (" + Math.round(c.islandWidth * 100) + "%)",
+                norm(c.islandWidth, 0.6, 1.6), v -> c.islandWidth = (float) den(v, 0.6, 1.6));
+        k.slider(Icons.FRAME, 0xE8546B, () -> L.t("Độ Cao Viên Thuốc", "Pill Height") + " (" + Math.round(c.islandHeight * 100) + "%)",
+                norm(c.islandHeight, 0.7, 1.5), v -> c.islandHeight = (float) den(v, 0.7, 1.5));
+        k.slider(Icons.FRAME, 0xE8546B, () -> L.t("Độ Bo Góc (Vuông - Tròn)", "Corner Roundness (Square - Round)") + " (" + Math.round(c.islandRound * 100) + "%)",
+                c.islandRound, v -> c.islandRound = v.floatValue());
+        k.action(Icons.MOVE, 0x38BDF8, L.t("Kéo thả vị trí ngay trên màn hình", "Drag position on screen"), L.t("Mở Studio", "Open Studio"), 1,
+                () -> s.client().setScreen(new HudStudioScreen(s)));
+        k.toggle(Icons.EYE, 0x22C55E, L.t("Hiện Ảnh Bìa Bên Trái", "Show Cover Art"), () -> c.islandCover, () -> c.islandCover = !c.islandCover);
+        k.toggle(Icons.ISLAND, 0xF59E0B, L.t("Luôn Mở Rộng (Kể Cả Khi Dừng Nhạc)", "Always Expanded (Even When Paused)"), () -> c.islandAlways, () -> c.islandAlways = !c.islandAlways);
+
+        k.sec(L.t("2. MẪU DYNAMIC ISLAND CHUẨN (1 NHẤN ÁP DỤNG)", "2. STANDARD DYNAMIC ISLAND STYLES (ONE TAP)"));
         int[] colors = {0xE8546B, 0x38BDF8, 0x3B82F6, 0xEF4444, 0x6366F1};
         for (IslandStyle st : IslandStyle.values()) {
             k.action(Icons.ISLAND, colors[st.ordinal()], st.label(), L.t("Áp Dụng", "Apply"), 2, () -> {
                 st.apply(c);
+                ib.on = true;
                 TPhatConfig.save();
                 s.flash(L.t("Đã áp dụng ", "Applied ") + st.name());
             });
         }
-        k.sec(L.t("2. KIỂU DÁNG & CHẤT LIỆU LIQUID GLASS", "2. SHAPE & LIQUID GLASS MATERIAL"));
+        k.sec(L.t("3. KIỂU DÁNG & CHẤT LIỆU LIQUID GLASS", "3. SHAPE & LIQUID GLASS MATERIAL"));
         k.cycle(Icons.ISLAND, 0xE8546B, L.t("Kiểu Thanh Dynamic (Thường / Lời Chạy / Notch)", "Dynamic Bar Kind (Island / Lyric / Notch)"),
                 L.a(IslandStyle.KINDS_VI, IslandStyle.KINDS_EN), () -> c.barKind, v -> c.barKind = v);
         k.cycle(Icons.LAYERS, 0x3B82F6, L.t("Chất Liệu Kính (Glass Material)", "Glass Material"), L.a(IslandStyle.MATERIALS_VI, IslandStyle.MATERIALS_EN),
@@ -329,31 +407,10 @@ final class SettingsPages {
         k.toggle(Icons.BRIGHT, 0x22C55E, L.t("Kính Mờ & Khúc Xạ Thực Tế Trên Dynamic", "Real Blur & Refraction on Dynamic"), () -> c.islandBlur, () -> c.islandBlur = !c.islandBlur);
         k.slider(Icons.LAYERS, 0x6366F1, () -> L.t("Độ Đậm / Trong Nền Kính", "Glass Tint / Clarity") + " (" + Math.round(c.islandTint * 100) + "%)", c.islandTint, v -> c.islandTint = v.floatValue());
         k.slider(Icons.SPARK, 0x6366F1, () -> L.t("Độ Sáng Viền Phản Quang", "Rim Brightness") + " (" + Math.round(c.islandRimBright * 100) + "%)", c.islandRimBright, v -> c.islandRimBright = v.floatValue());
-        k.sec(L.t("3. BỐ CỤC, THẺ MỞ RỘNG KHI ĐỔI BÀI & KÍCH THƯỚC", "3. LAYOUT, EXPAND ON TRACK CHANGE & SIZE"));
+        k.sec(L.t("4. HIỆU ỨNG & MỞ RỘNG KHI ĐỔI BÀI", "4. EFFECTS & EXPAND ON TRACK CHANGE"));
         k.toggle(Icons.WAVE, 0xE8546B, L.t("Đập / Nhún Phóng Dynamic Theo Nhịp Nhạc (Beat Pulse)", "Beat Pulse"), () -> c.islandBeat, () -> c.islandBeat = !c.islandBeat);
         k.toggle(Icons.WAVE, 0x22C55E, L.t("Sóng Nhạc Trên Thanh", "Music Wave on Bar"), () -> c.islandWave, () -> c.islandWave = !c.islandWave);
         k.toggle(Icons.ISLAND, 0xF59E0B, L.t("Tự Mở Rộng Khi Đổi Bài", "Expand on Track Change"), () -> c.islandExpand, () -> c.islandExpand = !c.islandExpand);
-        k.toggle(Icons.EYE, 0x3B82F6, L.t("Hiện Thanh Trên Cùng", "Show Top Bar"), () -> c.islandEnabled, () -> c.islandEnabled = !c.islandEnabled);
-        k.slider(Icons.MOVE, 0x3B82F6, () -> L.t("Kích Thước Thanh", "Bar Size") + " (" + Math.round(HudLayout.box(c, HudLayout.ISLAND).scale * 100) + "%)",
-                norm(HudLayout.box(c, HudLayout.ISLAND).scale, 0.6, 1.6), v -> HudLayout.box(c, HudLayout.ISLAND).scale = (float) den(v, 0.6, 1.6));
-        k.sec(L.t("XEM TRƯỚC", "PREVIEW"));
-        final int py = k.y;
-        s.deco(k.x, py, k.w, 46, R_CONTENT, (dc, xx, yy, ww, hh, hov, a) -> {
-            GlassDraw.roundRect(dc, xx, yy, ww, hh, 8, TPhatScreen.col(a, 0x000000, 60));
-            Track t = NowPlaying.track();
-            if (t == null) {
-                s.txt(dc, L.t("Phát một bài để xem trước", "Play a song to preview"), xx + 8, yy + 18, s.white(a, 150));
-                return;
-            }
-            var m = dc.getMatrices();
-            m.pushMatrix();
-            m.translate(xx + ww / 2f, yy + (c.barKind == 2 ? 2 : 8));
-            dc.enableScissor(xx, yy, xx + ww, yy + hh);
-            TPhatHud.drawBar(dc, s.textRenderer(), c, t, c.barKind, 1f, 0f, NowPlaying.level(), NowPlaying.playing(), System.nanoTime());
-            dc.disableScissor();
-            m.popMatrix();
-        });
-        k.y += 50;
     }
 
     private static void lyric(TPhatScreen s, int x, int w) {
@@ -371,7 +428,7 @@ final class SettingsPages {
                     c.lyricOutline = d.lyricOutline; c.lyricOutlineColor = d.lyricOutlineColor; c.lyricOpacity = d.lyricOpacity; c.lyricExtrude = d.lyricExtrude; c.lyricReflect = d.lyricReflect;
                     c.lyricSparkle = d.lyricSparkle; c.lyricSparkleAmount = d.lyricSparkleAmount; c.lyricLeadMs = d.lyricLeadMs; c.lyricWordSync = d.lyricWordSync;
                     c.lyricChunk = d.lyricChunk; c.lyricClear = d.lyricClear; c.lyricUnderHud = d.lyricUnderHud; c.lyricAvoid = d.lyricAvoid; c.lyricEmphasis = d.lyricEmphasis; c.lyricBeat = d.lyricBeat;
-                    c.lyricAutoDist = d.lyricAutoDist; c.lyricMaxGrow = d.lyricMaxGrow;
+                    c.lyricAutoDist = d.lyricAutoDist; c.lyricMaxGrow = d.lyricMaxGrow; c.lyricAvoidMobs = d.lyricAvoidMobs; c.lyricHideBehindBlocks = d.lyricHideBehindBlocks;
                 });
         k.sec(L.t("1. CHẾ ĐỘ & 14 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 14 3D TEXT APPEAR STYLES"));
         k.cycle(Icons.LYRIC, 0xA855F7, L.t("Chế Độ Lời", "Lyrics Mode"),
@@ -438,7 +495,7 @@ final class SettingsPages {
         k.sec(L.t("4. VỊ TRÍ, CỠ & HIỆU ỨNG", "4. POSITION, SIZE & EFFECTS"));
         k.slider(Icons.MOVE, 0xA855F7, () -> L.t("Độ Cao", "Height") + " (" + Math.round(c.lyricY * 100) + "%)", norm(c.lyricY, 0.08, 0.6), v -> c.lyricY = (float) den(v, 0.08, 0.6));
         k.slider(Icons.MOVE, 0xA855F7, () -> L.t("Lệch Ngang", "Horizontal Offset") + " (" + Math.round(c.lyricX * 100) + "%)", norm(c.lyricX, -0.3, 0.3), v -> c.lyricX = (float) den(v, -0.3, 0.3));
-        k.slider(Icons.TEXT, 0xA855F7, () -> L.t("Cỡ Chữ 3D", "3D Text Size") + " (" + String.format("%.1fx", c.lyricScale) + ")", norm(c.lyricScale, 0.6, 1.8), v -> c.lyricScale = (float) den(v, 0.6, 1.8));
+        k.slider(Icons.TEXT, 0xA855F7, () -> L.t("Cỡ Chữ 3D", "3D Text Size") + " (" + String.format("%.1fx", c.lyricScale) + ")", norm(c.lyricScale, 0.4, 2.5), v -> c.lyricScale = (float) den(v, 0.4, 2.5));
         k.slider(Icons.SPARK, 0xA855F7, () -> L.t("Độ Toả", "Spread") + " (" + String.format("%.1f", c.lyricSpread) + ")", norm(c.lyricSpread, 0.3, 2), v -> c.lyricSpread = (float) den(v, 0.3, 2));
         k.slider(Icons.SPARK, 0xA855F7, () -> L.t("Thời Gian Hiện", "Lifetime") + " (" + String.format("%.1fs", c.lyricLife) + ")", norm(c.lyricLife, 1.5, 6), v -> c.lyricLife = (float) den(v, 1.5, 6));
         k.toggle(Icons.MOVE, 0xA855F7, L.t("Tự Giữ Khoảng Cách Khi Di Chuyển", "Auto Keep Distance While Moving"), () -> c.lyricAutoDist, () -> c.lyricAutoDist = !c.lyricAutoDist);
@@ -496,6 +553,8 @@ final class SettingsPages {
         k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Không Đè Nhau, Tránh HUD & Tâm Ngắm", "No Overlap, Avoid HUD & Crosshair"), () -> c.lyricAvoid, () -> c.lyricAvoid = !c.lyricAvoid);
         k.slider(Icons.FRAME, 0x22C55E, () -> L.t("Chừa Tầm Nhìn (mờ khi đè block / đồ)", "Keep View Clear (fade over blocks / items)") + " (" + Math.round(c.lyricClear * 100) + "%)",
                 norm(c.lyricClear, 0, 1), v -> c.lyricClear = (float) den(v, 0, 1));
+        k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Né Nhân Vật / Mob (không đè lên người)", "Text Dodges Characters / Mobs"), () -> c.lyricAvoidMobs, () -> c.lyricAvoidMobs = !c.lyricAvoidMobs);
+        k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Sau Block Thì Mờ (tường, đồi, cây)", "Text Fades Behind Blocks"), () -> c.lyricHideBehindBlocks, () -> c.lyricHideBehindBlocks = !c.lyricHideBehindBlocks);
         k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Nằm Dưới Thanh Đồ & HUD Mod Khác", "Lyrics Under Hotbar & Other HUD"), () -> c.lyricUnderHud, () -> c.lyricUnderHud = !c.lyricUnderHud);
         k.toggle(Icons.SPARK, 0x22C55E, L.t("Nhấn Chữ (chữ phụ nhỏ, chữ cuối vế to)", "Word Emphasis (small fillers, big clause ends)"), () -> c.lyricEmphasis, () -> c.lyricEmphasis = !c.lyricEmphasis);
         k.slider(Icons.WAVE, 0x22C55E, () -> L.t("Nhún Theo Nhịp Bài", "Beat Bounce") + " (" + Math.round(c.lyricBeat * 100) + "%)",

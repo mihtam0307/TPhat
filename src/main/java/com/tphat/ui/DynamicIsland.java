@@ -100,12 +100,18 @@ public final class DynamicIsland {
                 rTop = rBot = th2 / 2f;
             }
         }
+        tw *= cfg.islandWidth;
+        th2 *= cfg.islandHeight;
         s.w.step(tw, dt);
         s.h.step(th2, dt);
         float w = Math.max(40f, s.w.x), h = Math.max(16f, s.h.x);
         float x = -w / 2f;
         if (kind == 0 || kind == 1) rTop = rBot = h / 2f;
         if (kind == 2) rBot = Math.min(15f, h * 0.5f);
+        float rd = Math.max(0f, Math.min(1f, cfg.islandRound));
+        rTop *= rd;
+        rBot *= rd;
+        boolean cover = cfg.islandCover;
 
         body(c, cfg, x, y, w, h, rTop, rBot, accent);
 
@@ -116,8 +122,8 @@ public final class DynamicIsland {
             case 1 -> {
                 int cs = Math.round(h - 7f);
                 int cx = Math.round(x + 4f);
-                TPhatHud.cover(c, tr, t, cx, cy - cs / 2, cs, accent, false);
-                int tx = cx + cs + 7, aw = Math.round(x + w - 22f - tx);
+                if (cover) TPhatHud.cover(c, tr, t, cx, cy - cs / 2, cs, accent, false);
+                int tx = cover ? cx + cs + 7 : cx + 6, aw = Math.round(x + w - 22f - tx);
                 if (inner > 0.05f) {
                     if (!s.lyric.draw(c, tr, tx, cy - 4, aw, textRgb, inner, dt, pos, bgRgb, 200))
                         UiFont.draw(c, tr, TPhatHud.trimTo(tr, sub, aw), tx, cy - 4, GlassDraw.argb((int) (235 * inner), textRgb), false);
@@ -127,8 +133,8 @@ public final class DynamicIsland {
             case 3 -> {
                 int cs = Math.round(h - 12f);
                 int cx = Math.round(x + 6f), cyy = Math.round(y + 6f);
-                TPhatHud.cover(c, tr, t, cx, cyy, cs, accent, false);
-                int tx = cx + cs + 7, aw = Math.round(x + w - 20f - tx);
+                if (cover) TPhatHud.cover(c, tr, t, cx, cyy, cs, accent, false);
+                int tx = cover ? cx + cs + 7 : cx + 4, aw = Math.round(x + w - 20f - tx);
                 lines(c, tr, s, t, tx, Math.round(y + 7f), aw, textRgb, 1f, dt, pos, has, bgRgb);
                 long dur = NowPlaying.duration();
                 float p = dur > 0 ? Math.min(1f, NowPlaying.position() / (float) dur) : 0f;
@@ -140,8 +146,8 @@ public final class DynamicIsland {
             default -> { // 0 và 2: hai dòng (tên bài / lời chạy)
                 int cs = Math.round(Math.min(h - 8f, 26f));
                 int cx = Math.round(x + (kind == 2 ? 9f : 5f));
-                TPhatHud.cover(c, tr, t, cx, cy - cs / 2, cs, accent, false);
-                int tx = cx + cs + 7, aw = Math.round(x + w - 24f - tx);
+                if (cover) TPhatHud.cover(c, tr, t, cx, cy - cs / 2, cs, accent, false);
+                int tx = cover ? cx + cs + 7 : cx + 4, aw = Math.round(x + w - 24f - tx);
                 float ia = Anim.clamp01((e - 0.45f) / 0.35f) * inner;
                 if (ia > 0.03f) lines(c, tr, s, t, tx, cy - 9, aw, textRgb, ia, dt, pos, has, bgRgb);
                 if (cfg.islandWave) wave(c, x + w - 17f, cy - 4, playing ? level : 0f, GlassDraw.argb(255, accent), nowNs);

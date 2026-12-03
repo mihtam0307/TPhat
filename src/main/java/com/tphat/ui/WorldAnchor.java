@@ -23,6 +23,7 @@ public final class WorldAnchor {
         public float scale;   // cỡ chữ sau khi tính xa / gần
         public float squash;  // hệ số chiều ngang: <1 tấm chữ nhìn nghiêng (bẹp), >1 bị giãn ngang ở mép màn hình (kính góc rộng)
         public float alpha;   // hệ số độ mờ (0..1): mờ khi sát camera hoặc nhìn ngang mép
+        public double wx, wy, wz; // điểm của chữ trong thế giới (đã tính độ dời): dùng để dò block che chữ
     }
 
     private final Camera3D ref;
@@ -109,6 +110,9 @@ public final class WorldAnchor {
                 : (float) (dn / dr) * now.pxPerBlockAt(1.0) / Math.max(1e-6f, ref.pxPerBlockAt(1.0));
         o.x = h.x();
         o.y = h.y();
+        o.wx = w[0];
+        o.wy = w[1];
+        o.wz = w[2];
 
         // phối cảnh kính góc rộng: tấm chữ phẳng lệch khỏi trục nhìn thì to hơn và giãn ngang (như chữ thật trong game,
         // thấy rõ ở mép màn hình trong video mẫu). Tính tương đối so với lúc chữ hiện ra, nên lúc vừa hiện chữ đúng

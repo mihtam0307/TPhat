@@ -37,6 +37,8 @@ final class GlyphFont {
     final float mul, cap, xh;
     final int emA, emB, emG;
     private final Map<Integer, int[]> glyphs = new HashMap<>();
+    /** Bảng tra nhanh cho ký tự dưới U+0250 (ASCII, Latin): tránh tạo đối tượng Integer mỗi lần tra. */
+    private final int[][] low = new int[0x250][];
     private final Page[] pages = {new Page(), new Page(), new Page()};
     private boolean loggedBad;
 
@@ -55,7 +57,9 @@ final class GlyphFont {
             var arr = e.getValue().getAsJsonArray();
             int[] row = new int[arr.size()];
             for (int i = 0; i < row.length; i++) row[i] = arr.get(i).getAsInt();
-            glyphs.put(Integer.parseInt(e.getKey()), row);
+            int cp = Integer.parseInt(e.getKey());
+            glyphs.put(cp, row);
+            if (cp >= 0 && cp < low.length) low[cp] = row;
         }
     }
 
@@ -83,7 +87,7 @@ final class GlyphFont {
 
     /** Hàng dữ liệu của một chữ; null nếu phông không có chữ này. */
     int[] glyph(int cp) {
-        return glyphs.get(cp);
+        return cp >= 0 && cp < low.length ? low[cp] : glyphs.get(cp);
     }
 
     /** Trang ảnh (nạp và đăng ký texture ở lần đầu); null nếu lỗi. Phải gọi trên luồng vẽ. */

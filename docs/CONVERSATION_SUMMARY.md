@@ -231,3 +231,25 @@ v1.7.3 không đụng code phát nhạc (lần sửa cuối v1.7.1).
 **Kiểm tra:** biên dịch `AudioEngine` + `AlSink` với OpenAL giả: không lỗi (đã chèn lỗi cố ý để chắc trình biên dịch bắt được). Thử `AlSink` với OpenAL giả: loa chạy bình thường 300 buffer không báo nhầm; loa đứng -> báo đúng sau 4,0 giây; tạm dừng 5 giây rồi tiếp tục không báo nhầm. **Chưa build .jar / chưa chạy trong game.**
 
 **Cần bạn thử:** khi nhạc đứng, dòng trạng thái ở màn hình phát nhạc sẽ ghi bước đang kẹt. Gửi dòng đó nếu vẫn lỗi.
+
+
+## Phiên 14 (v1.7.6) — chữ không còn đè lên người chơi / block
+**File bạn gửi:** `TPhat-mod-source-v1_7_5-dynamic-custom.zip`, `LyricsFlow-1_0-1_21_11.jar`, `showthelyrics-2_1_1-26_3.jar`, ảnh `1000093364.jpg`.
+**Yêu cầu:** xem 2 mod mẫu cách chữ xuất hiện đối với HUD mod khác, block và người chơi; ảnh cho thấy v1.7.5 (đã sửa 2 lần) chữ vẫn đè lên người; fix hoặc tinh chỉnh TPhat.
+**Lưu ý:** v1.7.5 (`lyricAvoidMobs`) chưa có ghi chép trong file này; số phiên bản trong `gradle.properties` / `TPhatClient.VERSION` còn 1.7.4 → nay đồng bộ 1.7.6.
+
+**Đối chiếu ảnh:** chữ "CÓ NÓI EM CŨNG" bị cắt cụt theo hình chữ nhật (chữ "EM" mất nửa) trong khi phần "CŨNG" vẫn nằm đè lên thân nhân vật; hình chữ nhật cắt lệch trái khoảng 1/4 khối so với nhân vật thật.
+**Đối chiếu 2 mod mẫu:** `showthelyrics` vẽ chữ thật trong thế giới (`Lyrics3DRenderer`, có độ sâu nên block tự che chữ; tuỳ chọn `seeThroughWalls3D`), với người chơi / mob thì đặt chữ thành vòng quanh có "lỗ trống" theo kích thước thân (`SCATTER_HOLE_MARGIN`, `ringHoleHalfWidth`, `TARGET_*_GAP`). `LyricsFlow` đặt chữ trên trời (`WorldSky`, `FloatWords`) nên không dính người / block.
+
+**Nguyên nhân lỗi:** TPhat vẽ chữ là lớp phủ 2D nên không có độ sâu; v1.7.5 né nhân vật bằng cách CẮT chữ theo hitbox chiếu bằng `Camera3D`. Camera lý tưởng này lệch so với hình thật (rung màn hình khi đi, FOV khi chạy) nên cắt sai chỗ: chữ cụt mà vẫn đè. Block thì chưa được tính: chữ sau tường / đồi vẫn hiện đè lên.
+
+**Đã sửa**
+- `ui/TextAvoid` (mới, Java thuần): dời nguyên chữ ra ngoài hộp nhân vật đã nới lề (chọn hướng tốn ít nhất: ngang > lên > xuống, không đẩy ra ngoài màn hình), phần còn chồng thì làm mờ.
+- `ui/World3DLyrics`: bỏ cắt bằng scissor cho nhân vật; chữ dời mượt (ra nhanh, về chậm); nốt nhạc chạm nhân vật thì bỏ; bỏ qua nhân vật nhỏ dưới ~10 px; dò tia từ camera tới điểm chữ (mỗi chữ ~11 lần/giây) để chữ sau block mờ dần.
+- `ui/WorldAnchor`: `Out` trả thêm điểm chữ trong thế giới (`wx, wy, wz`).
+- `config/TPhatConfig`: `lyricHideBehindBlocks` (bật mặc định); `lyricAvoidMobs` không còn cần "Chừa Tầm Nhìn" > 0.
+- `ui/SettingsPages`: đổi tên nút né nhân vật, thêm nút "Chữ Sau Block Thì Mờ", có trong nút đặt lại.
+- Phiên bản 1.7.6 (`gradle.properties`, `TPhatClient.VERSION`, README), `tools/test/TextAvoidTest.java`.
+
+**Kiểm tra:** `TextAvoidTest` 54.728/54.728 (một nhân vật luôn thoát được; nhiều nhân vật kẹt 263/20.000, phần dư được làm mờ); test cũ vẫn đạt (1393, 12.941, 27.054, 29, 10). Biên dịch toàn bộ: không lỗi mới, chỉ thiếu thư viện Minecraft. **Chưa build .jar / chưa chạy trong game.**
+**Cần bạn xác nhận khi build:** `RaycastContext(Vec3d, Vec3d, ShapeType.COLLIDER, FluidHandling.NONE, Entity)` và `ClientWorld.raycast(...)` trong `World3DLyrics.blocked`. Nếu lỗi biên dịch, gửi nguyên văn lỗi.
