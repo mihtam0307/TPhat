@@ -49,7 +49,7 @@ public final class TPhatConfig {
     public int lyricStyle = 0;          // màu chữ: 0 nhiều màu, 1 neon, 2 pastel, 3 trắng, 4 theo ảnh bìa, 5 tuỳ chỉnh, 6 chuyển màu 2 điểm, 7 cầu vồng
     public float lyricY = 0.22f;        // độ cao chữ chính (0.08-0.6 chiều cao màn hình)
     public float lyricX = 0f;           // lệch ngang (-0.3..0.3 bề rộng màn hình)
-    public int lyricAppear = 0;         // kiểu hiện: 0 bật lên, 1 mờ dần, 2 bay lên
+    public int lyricAppear = 0;         // 0..14: pop/fade/rise/drop/type/letter wave/neon/slide/zoom/rotate/scatter/elastic/character type/rise-fade
     public float lyricGlow = 0.7f;      // quầng sáng 0-1.5 (đậm hơn ban đêm)
     public float lyricSpread = 1f;
     public float lyricLife = 3f;        // giây
@@ -62,8 +62,8 @@ public final class TPhatConfig {
     public float lyricGlowHue = 0.58f;  // sắc độ quầng sáng riêng
     public int lyricSchema = 0;         // phiên bản cấu hình lời (chuyển đổi bản cũ có Lời 2D)
     // ---- v1.6: hiệu ứng chữ nâng cao (lấy ý từ LyricsFlow / ShowTheLyrics) ----
-    public int lyricExit = 0;           // kiểu biến mất: 0 mờ dần, 1 bay lên, 2 trôi, 3 thu nhỏ, 4 rơi xuống, 5 xoá lùi
-    public int lyricIdle = 0;           // chuyển động liên tục: 0 không, 1 sóng, 2 nảy, 3 rung, 4 nhịp thở, 5 lơ lửng, 6 đung đưa
+    public int lyricExit = 0;           // 0..9: fade/rise/drift/shrink/drop/backspace/spin/scatter/delete/zoom
+    public int lyricIdle = 0;           // 0..9: none/wave/bounce/shake/pulse/float/sway/orbit/tilt/shimmer
     public float lyricIdleSpeed = 1f;   // 0.3-3
     public float lyricIdleStrength = 1f; // 0.3-2.5
     public float lyricTilt = 0f;        // độ nghiêng dòng (độ) cho kiểu Một dòng, -15..15

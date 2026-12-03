@@ -40,16 +40,18 @@ public class WorldAnchorTest {
         check(Math.abs(o.scale - 2f) < 0.01f, "tiến 3/6 khối -> to gấp đôi, scale=" + o.scale);
         an.map(cam(0, 64, -6, 0, 0), 213.5f, 120f, 1f, o);
         check(Math.abs(o.scale - 0.5f) < 0.01f, "lùi 6 khối -> nhỏ một nửa, scale=" + o.scale);
-        // 7) đi ngang qua: bẹp dần, rồi mờ khi nhìn đúng cạnh
+        // 7) đi ngang qua: bẹp dần nhưng vẫn rõ kể cả khi nhìn gần đúng cạnh
         an.map(cam(3, 64, 0, 0, 0), 213.5f, 120f, 1f, o);
         // camera ngang bằng, mặt chữ song song mặt phẳng ảnh -> không méo (phép bù giãn ngang triệt tiêu đúng độ nghiêng)
         check(Math.abs(o.squash - 1f) < 0.02f, "đứng lệch 3 khối nhìn thẳng về trước: chữ song song màn hình, squash=" + o.squash);
         boolean vis = an.map(cam(20, 64, 6, 90, 0), 213.5f, 120f, 1f, o);
-        check(!vis || o.alpha < 0.3f, "nhìn đúng cạnh thì mờ/ẩn, alpha=" + o.alpha);
+        check(vis && o.alpha > 0.99f, "nhìn đúng cạnh vẫn phải hiển thị đủ alpha, alpha=" + o.alpha);
+        check(o.squash > 0.05f, "nhìn cạnh vẫn giữ bề rộng chữ tối thiểu");
         an.map(cam(9, 64, 0, (float) Math.toDegrees(Math.atan2(9, 6)), 0), 213.5f, 120f, 1f, o);
         check(Math.abs(o.x - 213.5f) < 0.5f && o.squash < 0.7f && o.alpha > 0.9f, "đứng chéo 56 độ nhìn thẳng vào chữ: ở giữa, nghiêng, rõ; x=" + o.x + " squash=" + o.squash);
-        // 8) sát camera: ẩn
-        check(!an.map(cam(0, 64, 5.8, 0, 0), 213.5f, 120f, 1f, o), "sát camera không vẽ");
+        // 8) tiến gần nhưng còn trước mặt phẳng cắt: vẫn phải rõ; qua mặt phẳng cắt mới không vẽ
+        check(an.map(cam(0, 64, 5.4, 0, 0), 213.5f, 120f, 1f, o) && o.alpha > 0.99f, "gần camera nhưng còn nhìn thấy thì phải đủ alpha");
+        check(!an.map(cam(0, 64, 5.8, 0, 0), 213.5f, 120f, 1f, o), "đi qua mặt phẳng cắt gần thì không vẽ");
         // 9) lệch tâm ở màn hình tham chiếu, camera nhìn khác: vị trí đúng với phép chiếu trực tiếp
         Camera3D r2 = cam(5, 70, 5, 40, -10);
         WorldAnchor an2 = new WorldAnchor(r2, 4.0);

@@ -19,7 +19,7 @@ public final class RangeInputStream extends InputStream {
     private volatile boolean closed;
 
     public RangeInputStream(String url) {
-        this(url, 512 * 1024);
+        this(url, 2 * 1024 * 1024);
     }
 
     RangeInputStream(String url, int chunk) {
@@ -68,8 +68,8 @@ public final class RangeInputStream extends InputStream {
 
     private void open() throws IOException {
         HttpURLConnection c = (HttpURLConnection) URI.create(url).toURL().openConnection();
-        c.setConnectTimeout(15_000);
-        c.setReadTimeout(20_000);
+        c.setConnectTimeout(12_000);
+        c.setReadTimeout(30_000);
         c.setRequestProperty("User-Agent", userAgentFor(url));
         c.setRequestProperty("Range", "bytes=" + pos + "-" + (pos + chunk - 1));
         conn = c;

@@ -69,6 +69,17 @@ FONTS = [
     ("g_courgette", "src:courgette.ttf", "font:lf_pacifico.ttf"),
     ("g_kaushan", "src:kaushan.ttf", "font:lf_pacifico.ttf"),
     ("g_yellowtail", "src:yellowtail.ttf", "font:lf_pacifico.ttf"),
+    # Bổ sung font tham khảo từ LyricsFlow / ShowTheLyrics (bù dấu tiếng Việt bằng Montserrat).
+    ("g_caveatbrush", "src:caveatbrush.ttf", "src:montserrat_bold.ttf"),
+    ("g_damion", "src:damion.ttf", "src:montserrat_bold.ttf"),
+    ("g_grandhotel", "src:grandhotel.ttf", "src:montserrat_bold.ttf"),
+    ("g_marck", "src:marck.ttf", "src:montserrat_bold.ttf"),
+    ("g_norican", "src:norican.ttf", "src:montserrat_bold.ttf"),
+    ("g_syne", "src:syne.ttf", "src:montserrat_bold.ttf"),
+    ("g_yesteryear", "src:yesteryear.ttf", "src:montserrat_bold.ttf"),
+    ("g_comicrelief", "src:comic_relief.ttf", "src:montserrat_bold.ttf"),
+    ("g_eaglelake", "src:eagle_lake.ttf", "src:montserrat_bold.ttf"),
+    ("g_pressstart", "src:press_start.ttf", "src:montserrat_bold.ttf"),
 ]
 
 REF_XH = 0.534  # chiều cao chữ thường của Montserrat: chuẩn để các phông có cỡ nhìn gần bằng nhau

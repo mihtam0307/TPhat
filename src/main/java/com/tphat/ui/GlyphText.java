@@ -142,8 +142,17 @@ public final class GlyphText {
                     i += Character.charCount(cp);
                     int[] r = f.glyph(cp);
                     if (r == null) {
-                        pen += advance(f, cp) * emPx;
-                        continue;
+                        // Không để ký tự ngoài bảng glyph biến mất hoàn toàn (vd. ký hiệu mới,
+                        // emoji hoặc ký tự Unicode do tên bài hát cung cấp). Hiển thị dấu ? thay thế.
+                        if (Character.isWhitespace(cp) || cp == 0xAD || cp == 0x200B || cp == 0x200D || cp == 0xFE0F) {
+                            pen += advance(f, cp) * emPx;
+                            continue;
+                        }
+                        r = f.glyph('?');
+                        if (r == null) {
+                            pen += 0.5f * emPx;
+                            continue;
+                        }
                     }
                     int o = 1 + which * 6;
                     int gw = r[o + 2], gh = r[o + 3];

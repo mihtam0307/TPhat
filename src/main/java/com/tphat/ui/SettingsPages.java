@@ -416,7 +416,7 @@ final class SettingsPages {
     private static void lyric(TPhatScreen s, int x, int w) {
         TPhatConfig c = s.cfg;
         Ctx k = panel(s, x, w, Icons.LYRIC, 0xA855F7, L.t("Lời Nhạc 3D", "3D Lyrics"),
-                L.t("14 kiểu xuất hiện, 34 phông, hiệu ứng vào/thoát/chuyển động, đồng bộ từng chữ · Tự lưu", "14 appear styles, 34 fonts, in/out/idle effects, word sync · Auto-saved"), () -> {
+                L.t("15 bố cục 3D, 15 kiểu xuất hiện, 44 phông, hiệu ứng vào/thoát/chuyển động, đồng bộ từng chữ · Tự lưu", "15 3D layouts, 15 entrance styles, 44 fonts, in/out/idle effects, word sync · Auto-saved"), () -> {
                     TPhatConfig d = new TPhatConfig();
                     c.lyricMode = d.lyricMode; c.lyricShape = d.lyricShape; c.lyricFontIdx = d.lyricFontIdx; c.lyricStyle = d.lyricStyle;
                     c.lyricHue = d.lyricHue; c.lyricSat = d.lyricSat; c.lyricBri = d.lyricBri; c.lyricHue2 = d.lyricHue2;
@@ -430,7 +430,7 @@ final class SettingsPages {
                     c.lyricChunk = d.lyricChunk; c.lyricClear = d.lyricClear; c.lyricUnderHud = d.lyricUnderHud; c.lyricAvoid = d.lyricAvoid; c.lyricEmphasis = d.lyricEmphasis; c.lyricBeat = d.lyricBeat;
                     c.lyricAutoDist = d.lyricAutoDist; c.lyricMaxGrow = d.lyricMaxGrow; c.lyricAvoidMobs = d.lyricAvoidMobs; c.lyricHideBehindBlocks = d.lyricHideBehindBlocks;
                 });
-        k.sec(L.t("1. CHẾ ĐỘ & 14 KIỂU XUẤT HIỆN CHỮ 3D", "1. MODE & 14 3D TEXT APPEAR STYLES"));
+        k.sec(L.t("1. CHẾ ĐỘ & 15 KIỂU BỐ CỤC CHỮ 3D", "1. MODE & 15 3D TEXT LAYOUTS"));
         k.cycle(Icons.LYRIC, 0xA855F7, L.t("Chế Độ Lời", "Lyrics Mode"),
                 L.a(new String[]{"Tắt", "Lời 3D", "Chữ Bay"}, new String[]{"Off", "3D Lyrics", "Floating Words"}),
                 () -> c.lyricMode, v -> c.lyricMode = v);
@@ -452,10 +452,12 @@ final class SettingsPages {
             LYRIC_PREVIEW.preview(dc, s.textRenderer(), xx + 2, yy + 2, ww - 4, hh - 4, c, NowPlaying.track(), System.nanoTime());
         });
         k.y += 88;
-        k.cycle(Icons.SPARK, 0xA855F7, L.t("Kiểu Hiện Từng Chữ", "Per-word Appear"), L.a(new String[]{"Bật lên", "Mờ dần", "Bay lên", "Rơi xuống", "Máy chữ", "Sóng từng chữ", "Neon nhấp nháy"},
-                        new String[]{"Pop", "Fade", "Float up", "Drop", "Typewriter", "Letter wave", "Neon flicker"}),
+        k.cycle(Icons.SPARK, 0xA855F7, L.t("Kiểu Hiện Từng Chữ", "Per-word Appear"), L.a(new String[]{"Bật lên", "Mờ dần", "Bay lên", "Rơi xuống", "Máy chữ", "Sóng từng chữ", "Neon nhấp nháy",
+                                "Trượt từ trái", "Trượt từ phải", "Phóng to", "Xoay vào", "Tản ra rồi ghép", "Nảy đàn hồi", "Gõ từng ký tự", "Trượt + mờ"},
+                        new String[]{"Pop", "Fade", "Float up", "Drop", "Typewriter", "Letter wave", "Neon flicker",
+                                "Slide from left", "Slide from right", "Zoom in", "Rotate in", "Scatter assemble", "Elastic pop", "Character typewriter", "Rise + fade"}),
                 () -> c.lyricAppear, v -> c.lyricAppear = v);
-        k.sec(L.t("2. PHÔNG CHỮ (22 PHÔNG)", "2. FONT (22 FONTS)"));
+        k.sec(L.t("2. PHÔNG CHỮ (44 PHÔNG)", "2. FONT (44 FONTS)"));
         k.cycle(Icons.TEXT, 0xEC4899, L.t("Phông Chữ Lời", "Lyrics Font"), LyricFont.NAMES, () -> c.lyricFontIdx, v -> c.lyricFontIdx = v);
         k.sec(L.t("3. MÀU CHỮ", "3. TEXT COLOR"));
         k.cycle(Icons.PALETTE, 0xEC4899, L.t("Kiểu Màu Chữ", "Text Colors"), L.a(LyricColors.STYLE_VI, LyricColors.STYLE_EN),
@@ -505,12 +507,12 @@ final class SettingsPages {
         k.toggle(Icons.NOTE, 0xA855F7, L.t("Nốt Nhạc Bay", "Floating Notes"), () -> c.lyricNotes, () -> c.lyricNotes = !c.lyricNotes);
         k.sec(L.t("5. HIỆU ỨNG CHỮ NÂNG CAO", "5. ADVANCED TEXT EFFECTS"));
         k.cycle(Icons.SPARK, 0x22D3EE, L.t("Kiểu Biến Mất", "Exit Style"),
-                L.a(new String[]{"Mờ dần", "Bay lên", "Trôi sang bên", "Thu nhỏ", "Rơi xuống", "Xoá lùi"},
-                        new String[]{"Fade", "Float up", "Drift", "Shrink", "Drop", "Backspace"}),
+                L.a(new String[]{"Mờ dần", "Bay lên", "Trôi sang bên", "Thu nhỏ", "Rơi xuống", "Xoá lùi", "Xoay tan", "Tản mảnh", "Xoá từng ký tự", "Thu về tâm"},
+                        new String[]{"Fade", "Float up", "Drift", "Shrink", "Drop", "Backspace", "Spin out", "Scatter", "Delete letters", "Zoom out"}),
                 () -> c.lyricExit, v -> c.lyricExit = v);
         k.cycle(Icons.WAVE, 0x22D3EE, L.t("Chuyển Động Liên Tục", "Continuous Motion"),
-                L.a(new String[]{"Không", "Sóng", "Nảy", "Rung", "Nhịp thở", "Lơ lửng", "Đung đưa"},
-                        new String[]{"None", "Wave", "Bounce", "Shake", "Pulse", "Float", "Sway"}),
+                L.a(new String[]{"Không", "Sóng", "Nảy", "Rung", "Nhịp thở", "Lơ lửng", "Đung đưa", "Quỹ đạo", "Xoay nhẹ", "Lấp lánh"},
+                        new String[]{"None", "Wave", "Bounce", "Shake", "Pulse", "Float", "Sway", "Orbit", "Tilt", "Shimmer"}),
                 () -> c.lyricIdle, v -> c.lyricIdle = v);
         k.slider(Icons.WAVE, 0x22D3EE, () -> L.t("Tốc Độ Chuyển Động", "Motion Speed") + " (" + String.format("%.1fx", c.lyricIdleSpeed) + ")",
                 norm(c.lyricIdleSpeed, 0.3, 3), v -> c.lyricIdleSpeed = (float) den(v, 0.3, 3));
@@ -548,6 +550,28 @@ final class SettingsPages {
         k.toggle(Icons.STAR, 0xF59E0B, L.t("Lấp Lánh Trên Chữ", "Text Sparkle"), () -> c.lyricSparkle, () -> c.lyricSparkle = !c.lyricSparkle);
         k.slider(Icons.STAR, 0xF59E0B, () -> L.t("Lượng Lấp Lánh", "Sparkle Amount") + " (" + String.format("%.1fx", c.lyricSparkleAmount) + ")",
                 norm(c.lyricSparkleAmount, 0.5, 3), v -> c.lyricSparkleAmount = (float) den(v, 0.5, 3));
+        k.action(Icons.SPARK, 0x22D3EE, L.t("Mẫu TikTok Minecraft: chữ nổi xanh, viền đen, nảy theo nhạc", "TikTok Minecraft: cyan 3D words, dark outline, beat bounce"),
+                L.t("Áp dụng", "Apply"), 0, () -> {
+                    c.lyricFontIdx = LyricFont.indexOf("tphat:g_fredoka");
+                    c.lyricStyle = 5; c.lyricHue = 0.52f; c.lyricSat = 0.95f; c.lyricBri = 1f;
+                    c.lyricUpper = true; c.lyricBold = true; c.lyricOutline = 2; c.lyricOutlineColor = 0;
+                    c.lyricExtrude = 2; c.lyricAppear = 0; c.lyricExit = 3; c.lyricIdle = 2;
+                    c.lyricGlow = 0.45f; c.lyricBeat = 0.9f; c.lyricReflect = false;
+                });
+        k.action(Icons.TEXT, 0xEC4899, L.t("Mẫu lời viết tay: chữ mềm, mờ vào và lơ lửng", "Handwritten lyrics: soft script, fade in and float"),
+                L.t("Áp dụng", "Apply"), 0, () -> {
+                    c.lyricFontIdx = LyricFont.indexOf("tphat:g_caveatbrush");
+                    c.lyricStyle = 3; c.lyricBold = false; c.lyricUpper = false; c.lyricOutline = 0;
+                    c.lyricExtrude = 0; c.lyricAppear = 1; c.lyricExit = 0; c.lyricIdle = 5;
+                    c.lyricGlow = 0.28f; c.lyricBeat = 0.25f; c.lyricReflect = true;
+                });
+        k.action(Icons.GRID, 0xA855F7, L.t("Mẫu Pixel Arcade: font Press Start, chữ khối", "Pixel Arcade: Press Start font, block text"),
+                L.t("Áp dụng", "Apply"), 0, () -> {
+                    c.lyricFontIdx = LyricFont.indexOf("tphat:g_pressstart");
+                    c.lyricStyle = 2; c.lyricBold = false; c.lyricUpper = true; c.lyricOutline = 1;
+                    c.lyricOutlineColor = 0; c.lyricExtrude = 1; c.lyricAppear = 0;
+                    c.lyricExit = 3; c.lyricIdle = 0; c.lyricGlow = 0.25f; c.lyricBeat = 0.5f;
+                });
         k.sec(L.t("6. CHỮ THÔNG MINH", "6. SMART WORDS"));
         k.toggle(Icons.TEXT, 0x22C55E, L.t("Gộp Chữ Ngắn, Bỏ Dấu Câu (kiểu chữ bay)", "Merge Short Words, Strip Punctuation (floating styles)"), () -> c.lyricChunk, () -> c.lyricChunk = !c.lyricChunk);
         k.toggle(Icons.FRAME, 0x22C55E, L.t("Chữ Không Đè Nhau, Tránh HUD & Tâm Ngắm", "No Overlap, Avoid HUD & Crosshair"), () -> c.lyricAvoid, () -> c.lyricAvoid = !c.lyricAvoid);
@@ -941,7 +965,7 @@ final class SettingsPages {
                 "\u2022 Playlist riêng, kéo thả hàng đợi, chuột phải thêm vào playlist",
                 "\u2022 Đồng bộ Spotify / trình duyệt trên Windows",
                 "\u2022 6 kiểu thanh trên cùng, 3 cỡ cửa sổ, 4 mức gọn, 6 phông chữ",
-                "\u2022 Lời 3D: 14 kiểu xuất hiện, 34 phông, hiệu ứng vào/thoát/chuyển động, bám theo từng chữ",
+                "\u2022 Lời 3D: 15 bố cục 3D, 15 kiểu xuất hiện, 44 phông, hiệu ứng vào/thoát/chuyển động, bám theo từng chữ",
                 "\u2022 13 nhân vật pixel, HUD Layout Studio, tiếng Anh"
         }, new String[]{
                 "\u2022 New Liquid Glass UI like the video (sidebar, 2-column Settings)",
@@ -949,7 +973,7 @@ final class SettingsPages {
                 "\u2022 Own playlists, drag-to-reorder queue, right-click to add",
                 "\u2022 Spotify / browser sync on Windows",
                 "\u2022 6 top bar styles, 3 window sizes, 4 densities, 6 fonts",
-                "\u2022 3D lyrics: 14 appear styles, 34 fonts, in/out/idle effects, per-word tracking",
+                "\u2022 3D lyrics: 15 3D layouts, 15 entrance styles, 44 fonts, in/out/idle effects, per-word tracking",
                 "\u2022 13 pixel companions, HUD Layout Studio, English UI"
         });
         for (String n : news) k.text(() -> n, 210);

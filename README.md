@@ -24,7 +24,7 @@ Hi-Fi Studio, Bass Sâu, Trong Trẻo, Êm Dịu, Tự Chỉnh, Tắt. Tự đ�
 gradle wrapper --gradle-version 9.2.0
 ./gradlew build
 ```
-File mod: `build/libs/tphat-1.7.6.jar` -> bỏ vào thư mục `mods`.
+File mod: `build/libs/tphat-1.7.8.jar` -> bỏ vào thư mục `mods`.
 Nếu YouTube đổi và nhạc không phát: nâng `newpipe_version` trong `gradle.properties` rồi build lại.
 
 ## Phím tắt (đổi được trong Controls > TPhat; launcher điện thoại: gán phím M, N, [ ] vào nút ảo trên màn hình, hoặc dùng nút TPhat ♪ ở menu Esc)
@@ -118,3 +118,11 @@ src/main/java/com/tphat/
 - Đối chiếu video mẫu: 15 kiểu chữ, quầng sáng, lấp lánh sao, chữ khối (extrude), phông Minecraft đã có từ trước; chỗ thiếu duy nhất là chữ nằm trong thế giới.
 - Test độc lập: `tools/test/WorldAnchorTest.java` (1393 kiểm tra), `tools/test/AnchorIntegrationTest.java` (15 kiểu chữ x camera đứng yên / quay 80°, 12.941 kiểm tra). **Chưa build .jar / chưa chạy trong game.**
 - API cần xác nhận khi build (`ui/WorldCam`): `Entity.getCameraPosVec(float)`, `GameOptions.getPerspective()` + `Perspective.isFirstPerson()/isFrontView()`, `GameOptions.getFov().getValue()`.
+
+## v1.7.8-reference-style update
+
+- Expanded the bundled lyric font picker with 10 additional styles sourced from the supplied LyricsFlow and ShowTheLyrics reference jars: Caveat Brush, Damion, Grand Hotel, Marck Script, Norican, Syne, Yesteryear, Comic Relief, Eagle Lake, and Press Start.
+- Added preconfigured looks for cyan outlined Minecraft/TikTok-style 3D lyrics, handwritten floating lyrics, and pixel-arcade lyrics.
+- Appended new font IDs to the end of the existing font list so saved numeric font selections remain compatible.
+- Generated small, large, and glow glyph atlases for the new fonts. Missing Vietnamese glyphs fall back to Montserrat to keep lyrics readable.
+- The video references informed the presets: floating, all-caps, colored 3D words and softer subtitle/script treatments. Existing timing, placement, and anti-overlap behavior is retained.

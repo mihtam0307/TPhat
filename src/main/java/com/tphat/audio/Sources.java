@@ -28,7 +28,8 @@ public final class Sources {
         TPhatConfig c = TPhatConfig.get();
         if (!t.isLocal()) {
             RangeInputStream net = new RangeInputStream(YtMusic.audioUrl(t.id));
-            return new OpusWebmPcmSource(new BufferedInputStream(net, 32 * 1024), startMs);
+            PcmSource decoded = new OpusWebmPcmSource(new BufferedInputStream(net, 128 * 1024), startMs);
+            return new BufferedPcmSource(decoded);
         }
 
         Path p = LocalLibrary.resolve(t);

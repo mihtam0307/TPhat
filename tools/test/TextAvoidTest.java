@@ -22,7 +22,7 @@ public class TextAvoidTest {
         float[] e3 = {180, 120, 8, 22, 235, 120, 8, 22};
         check(TextAvoid.push(207, 112, 40, 9, e3, 2, sw, sh, out), "hai nhân vật");
         check(!TextAvoid.hits(207 + out[0], 112 + out[1], 40, 9, e3, 2), "hai nhân vật: hết chạm");
-        // 6) ngẫu nhiên: sau khi dời không chạm (trừ khi bị kẹt hết đường), luôn hữu hạn, chữ không bị đẩy ra ngoài màn hình
+        // 6) ngẫu nhiên: sau khi dời không chạm (trừ trường hợp bị vây kín), hữu hạn và giữ trong màn hình
         Random r = new Random(7);
         int stuck = 0, stuck1 = 0;
         for (int it = 0; it < 20000; it++) {
@@ -41,7 +41,7 @@ public class TextAvoidTest {
             check(c >= 0f && c <= 1f, "covered trong 0..1");
         }
         check(stuck1 == 0, "một nhân vật thì luôn thoát được, kẹt " + stuck1);
-        check(stuck < 2500, "ca kẹt (nhiều nhân vật chặn kín, phần dư được làm mờ) phải ít, thực tế " + stuck + "/20000");
+        check(stuck < 100, "ca kẹt còn sót phải rất ít; không dùng alpha để che lỗi, thực tế " + stuck + "/20000");
         // 7) covered: phủ hết = 1, rời nhau = 0
         check(TextAvoid.covered(100, 100, 10, 10, new float[]{100, 100, 30, 30}, 1) > 0.99f, "phủ hết");
         check(TextAvoid.covered(100, 100, 10, 10, new float[]{300, 100, 30, 30}, 1) == 0f, "rời nhau");

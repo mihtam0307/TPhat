@@ -63,7 +63,24 @@ public class AnchorIntegrationTest {
             ok(seen == 0 || shifted >= seen * 0.85, "kiểu " + shape + ": quay đầu 80° mà chữ vẫn dính màn hình " + shifted + "/" + seen);
             totalPieces += staticPieces;
         }
-        // 3) cỡ màn hình khác nhau không gây NaN
+        // 3) các từ của cùng một dòng dùng chung camera neo: từ xuất hiện muộn không tạo mặt phẳng mới theo hướng nhìn mới.
+        Camera3D sharedLineRef = cam(0, 0, sw, sh);
+        Camera3D laterSpawnCamera = cam(35, -4, sw, sh);
+        WorldAnchor firstWord = new WorldAnchor(sharedLineRef, 6.0);
+        WorldAnchor laterWordShared = new WorldAnchor(sharedLineRef, 6.0);
+        WorldAnchor laterWordIndependent = new WorldAnchor(laterSpawnCamera, 6.0);
+        WorldAnchor.Out sharedOut = new WorldAnchor.Out(), independentOut = new WorldAnchor.Out();
+        boolean sharedVisible = laterWordShared.map(laterSpawnCamera, 270f, 120f, 1f, sharedOut);
+        boolean independentVisible = laterWordIndependent.map(laterSpawnCamera, 270f, 120f, 1f, independentOut);
+        ok(sharedVisible && independentVisible, "từ xuất hiện muộn vẫn chiếu được");
+        ok(Math.abs(sharedOut.x - 270f) > 1f || Math.abs(sharedOut.y - 120f) > 1f,
+                "camera chung giữ hướng neo ban đầu khi người chơi đã quay");
+        ok(Math.abs(independentOut.x - 270f) < 0.1f && Math.abs(independentOut.y - 120f) < 0.1f,
+                "camera riêng sẽ tạo mặt phẳng mới theo hướng nhìn hiện tại");
+        WorldAnchor.Out firstOut = new WorldAnchor.Out();
+        ok(firstWord.map(laterSpawnCamera, 213.5f, 120f, 1f, firstOut), "từ đầu dòng vẫn bám cùng hệ neo");
+
+        // 4) cỡ màn hình khác nhau không gây NaN
         int[][] screens = {{320, 180}, {480, 270}, {640, 360}, {427, 240}};
         for (int[] sc : screens) {
             Camera3D r = cam(10, -5, sc[0], sc[1]);

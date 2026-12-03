@@ -25,7 +25,10 @@ public final class LyricFont {
             "tphat:lf_pacifico", "tphat:lf_lobster",
             "tphat:g_poppins", "tphat:g_comfortaa", "tphat:g_quicksand", "tphat:g_montserratb", "tphat:g_playfairb",
             "tphat:g_fredoka", "tphat:g_righteous", "tphat:g_bebas", "tphat:g_outfit", "tphat:g_courgette",
-            "tphat:g_kaushan", "tphat:g_yellowtail"}; // thêm sau cùng để không làm lệch phông đã lưu trong cấu hình cũ
+            "tphat:g_kaushan", "tphat:g_yellowtail",
+            "tphat:g_caveatbrush", "tphat:g_damion", "tphat:g_grandhotel", "tphat:g_marck",
+            "tphat:g_norican", "tphat:g_syne", "tphat:g_yesteryear", "tphat:g_comicrelief",
+            "tphat:g_eaglelake", "tphat:g_pressstart"}; // chỉ thêm cuối danh sách để giữ nguyên chỉ số font đã lưu
     public static final String[] NAMES = {
             "SF (Inter)", "Montserrat", "Roboto", "Lora (có chân)",
             "Work Sans Đậm", "Bricolage Đậm", "Big Shoulders (hẹp)", "Smooch Sans (hẹp)",
@@ -35,7 +38,10 @@ public final class LyricFont {
             "Pacifico (viết tay)", "Lobster (thư pháp)",
             "Poppins (LyricsFlow)", "Comfortaa (bo tròn)", "Quicksand (bo tròn)", "Montserrat Đậm", "Playfair Đậm (có chân)",
             "Fredoka (tròn dày)", "Righteous", "Bebas (chữ hoa hẹp)", "Outfit Đậm", "Courgette (viết tay)",
-            "Kaushan (cọ)", "Yellowtail (cổ điển)"};
+            "Kaushan (cọ)", "Yellowtail (cổ điển)",
+            "Caveat Brush (viết tay)", "Damion (thư pháp)", "Grand Hotel (retro)", "Marck Script (viết tay)",
+            "Norican (script)", "Syne (hiện đại)", "Yesteryear (cổ điển)", "Comic Relief (truyện tranh)",
+            "Eagle Lake (trang trí)", "Press Start (pixel game)"};
     /** Phông không đọc được tiếng Việt (chữ biến thành ký hiệu): chỉ để trang trí. */
     public static boolean isRune(int font) {
         int f = Math.floorMod(font, IDS.length);

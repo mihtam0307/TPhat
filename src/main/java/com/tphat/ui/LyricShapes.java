@@ -889,6 +889,33 @@ public final class LyricShapes {
                         }
                     }
                     case 6 -> pc.alpha *= neon(age);
+                    // Motion-style intros inspired by LyricsFlow / ShowTheLyrics.
+                    case 7 -> pc.x -= (1f - Anim.easeOutCubic(age / 420f)) * 42f;
+                    case 8 -> pc.x += (1f - Anim.easeOutCubic(age / 420f)) * 42f;
+                    case 9 -> pc.scale *= 0.18f + 0.82f * Anim.easeOutCubic(age / 430f);
+                    case 10 -> {
+                        float q = 1f - Anim.easeOutCubic(age / 480f);
+                        pc.rot += (pc.word % 2 == 0 ? -1f : 1f) * q * 0.42f;
+                    }
+                    case 11 -> {
+                        float q = 1f - Anim.easeOutCubic(age / 620f);
+                        pc.x += hash(c.line, pc.word, 71) * 54f * q;
+                        pc.y += hash(c.line, pc.word, 93) * 34f * q;
+                        pc.rot += hash(c.line, pc.word, 117) * 0.22f * q;
+                    }
+                    case 12 -> pc.scale *= 0.45f + 0.55f * Anim.easeOutBack(age / 520f);
+                    case 13 -> {
+                        if (len > 1) {
+                            pc.letterFx = 3;
+                            pc.fxA = 9f;
+                            pc.fxB = age / 1000f;
+                        } else pc.alpha *= Anim.clamp01(age / 240f);
+                    }
+                    case 14 -> {
+                        float q = Anim.clamp01(age / 520f);
+                        pc.alpha *= q;
+                        pc.y -= (1f - Anim.easeOutCubic(q)) * 18f;
+                    }
                     default -> { }
                 }
             }
@@ -909,6 +936,25 @@ public final class LyricShapes {
                     case 5 -> {
                         if (len > 1) reveal = Math.min(reveal, 1f - e);
                     }
+                    case 6 -> {
+                        float dir = pc.word % 2 == 0 ? -1f : 1f;
+                        pc.rot += dir * e * 0.45f;
+                        pc.scale *= 1f - 0.35f * e;
+                    }
+                    case 7 -> {
+                        pc.x += hash(c.line, pc.word, 201) * e * 64f;
+                        pc.y += hash(c.line, pc.word, 202) * e * 42f;
+                        pc.rot += hash(c.line, pc.word, 203) * e * 0.25f;
+                    }
+                    case 8 -> {
+                        if (len > 1) {
+                            pc.letterFx = 3;
+                            pc.fxA = 0f;
+                            pc.fxB = (1f - e) * len * 0.045f;
+                            reveal = Math.min(reveal, 1f - e);
+                        }
+                    }
+                    case 9 -> pc.scale *= 1f - 0.82f * e;
                     default -> { }
                 }
             }
@@ -951,6 +997,13 @@ public final class LyricShapes {
                         pc.rot += sw * 0.06f * st;
                         pc.x += sw * 2f * st;
                     }
+                    case 7 -> {
+                        float phase = t * 1.35f + pc.word * 0.72f;
+                        pc.x += (float) Math.cos(phase) * 2.6f * st;
+                        pc.y += (float) Math.sin(phase) * 2.6f * st;
+                    }
+                    case 8 -> pc.rot += (float) Math.sin(t * 1.5f + pc.word * 0.6f) * 0.10f * st;
+                    case 9 -> pc.alpha *= 0.82f + 0.18f * (0.5f + 0.5f * (float) Math.sin(t * 4f + pc.word));
                     default -> { }
                 }
             }

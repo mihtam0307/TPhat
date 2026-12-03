@@ -14,7 +14,7 @@ public final class WorldAnchor {
     public static final double DEPTH = 6.0;
     /** Độ xa tối đa khi chữ được đặt lùi ra theo tốc độ (khối). */
     public static final double MAX_DEPTH = 120.0;
-    /** Chữ không bị đẩy sát hơn mức này tới camera (khối): gần hơn thì bắt đầu mờ đi. */
+    /** Khoảng cách sàn khi bật tự giữ khoảng cách; không dùng alpha để làm chữ biến mất khi đến gần. */
     private static final double MIN_DIST = 3.0;
 
     /** Kết quả đổi toạ độ (dùng lại một đối tượng để không tạo rác mỗi khung hình). */
@@ -22,7 +22,8 @@ public final class WorldAnchor {
         public float x, y;    // tâm chữ trên màn hình hiện tại (toạ độ GUI)
         public float scale;   // cỡ chữ sau khi tính xa / gần
         public float squash;  // hệ số chiều ngang: <1 tấm chữ nhìn nghiêng (bẹp), >1 bị giãn ngang ở mép màn hình (kính góc rộng)
-        public float alpha;   // hệ số độ mờ (0..1): mờ khi sát camera hoặc nhìn ngang mép
+        public float alpha;   // alpha ổn định; chữ còn ở trước camera thì không tự mờ vì góc nhìn / khoảng cách
+        public float depth;   // độ sâu theo trục nhìn tại vị trí chiếu (dùng tính lại occlusion sau khi né nhân vật)
         public double wx, wy, wz; // điểm của chữ trong thế giới (đã tính độ dời): dùng để dò block che chữ
     }
 
@@ -78,7 +79,7 @@ public final class WorldAnchor {
      * @param now   camera của khung hình hiện tại
      * @param x,y   vị trí chữ trên màn hình tham chiếu (kết quả của bộ bố cục)
      * @param scale cỡ chữ trên màn hình tham chiếu
-     * @return false nếu chữ đang ở sau lưng / quá sát camera / nhìn đúng cạnh (không vẽ)
+     * @return false nếu điểm chữ ở sau camera hoặc nằm trong mặt phẳng cắt gần của camera
      */
     public boolean map(Camera3D now, float x, float y, float scale, Out o) {
         double[] w0 = ref.unproject(x, y, depth); // chỗ chữ hiện ra (chưa tính độ dời)
@@ -110,6 +111,7 @@ public final class WorldAnchor {
                 : (float) (dn / dr) * now.pxPerBlockAt(1.0) / Math.max(1e-6f, ref.pxPerBlockAt(1.0));
         o.x = h.x();
         o.y = h.y();
+        o.depth = h.depth();
         o.wx = w[0];
         o.wy = w[1];
         o.wz = w[2];
@@ -123,9 +125,9 @@ public final class WorldAnchor {
         double c = dn < 1e-6 || dr < 1e-6 ? 1.0 : Math.abs((nx * rx + ny * ry + nz * rz) / (dn * dr));
         o.squash = (float) Math.max(0.15, Math.min(1.0, c)) * wide;
 
-        float near = (float) Math.max(0.0, Math.min(1.0, (h.depth() - 0.6) / 1.4)); // sát camera thì mờ đi
-        float side = (float) Math.max(0.0, Math.min(1.0, (c - 0.12) / 0.2));         // nhìn đúng cạnh thì mờ đi
-        o.alpha = near * side;
-        return o.alpha > 0.01f;
+        // Trước đây near * side làm alpha về 0 khi người chơi tiến sát hoặc đi vòng quanh chữ.
+        // Độ nghiêng đã được thể hiện bằng squash; không nhân thêm alpha vì nó làm lời 3D nhạt / mất chữ.
+        o.alpha = 1.0f;
+        return true;
     }
 }
